@@ -311,6 +311,19 @@
   .backup-btn.ghost { background: var(--fill); color: var(--text); }
   .backup-msg { margin: 10px 0 10px; min-height: 1.2em; font-size: 13px; color: var(--quiet); }
 
+  /* ---------- v2: timer phase tint (무음 모드 대비) + 자동 일시정지 계속 버튼 ---------- */
+  .timer[data-phase="warm"] { background: linear-gradient(180deg, color-mix(in srgb, var(--amber) 13%, var(--ground)) 0%, var(--ground) 44%); }
+  .timer[data-phase="work"] { background: linear-gradient(180deg, color-mix(in srgb, var(--blue) 15%, var(--ground)) 0%, var(--ground) 46%); }
+  .timer[data-phase="rest"] { background: linear-gradient(180deg, color-mix(in srgb, var(--green) 15%, var(--ground)) 0%, var(--ground) 46%); }
+  .timer[data-phase="cool"] { background: linear-gradient(180deg, color-mix(in srgb, var(--green) 16%, var(--ground)) 0%, var(--ground) 48%); }
+  .timer[data-phase="paused"] { background: var(--ground); }
+  .t-phase.warm { color: var(--amber); }
+  .t-phase.work { color: var(--blue); }
+  .t-phase.cool { color: var(--green); }
+  .t-phase.auto { color: var(--amber); }
+  .t-resume { margin-top: 20px; height: 54px; min-width: 190px; padding: 0 28px; border-radius: 999px; background: var(--key); color: var(--on-key); font-size: 17px; font-weight: 800; box-shadow: 0 8px 22px rgb(0 0 0 / .16); transition: transform .12s ease-out; }
+  .t-resume:active { transform: scale(.97); }
+
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition-duration: .01ms !important; }
   }
@@ -422,7 +435,7 @@
           <span class="n">1</span>
           <div>
             <h3>호흡을 참지 말고, 내쉬며 천천히</h3>
-            <p>힘을 쓰는 순간에 숨을 내쉬어요. 숨을 참고 버티는 정지 동작은 넣지 않았어요.</p>
+            <p>힘을 쓰는 순간에 입으로 소리 내어 세며(하나, 둘, 셋…) 숨을 내쉬어요. 숨을 참고 버티는 정지 동작은 넣지 않았어요.</p>
           </div>
         </div>
         <div class="pr">
@@ -439,6 +452,11 @@
             <p>숨이 차서 말이 잘 안 나올 만큼 빠르면 속도를 줄여요. 대화가 되는 페이스가 혈압·혈당에 가장 좋고, 컨디션이 나쁜 날은 회복(R)으로 바꿔요.</p>
           </div>
         </div>
+      </section>
+
+      <section class="gcard" aria-label="준비 3분과 정리 3분">
+        <h2>준비 3분 · 정리 3분</h2>
+        <p class="gdesc">모든 루틴은 제자리 걷기·어깨 돌리기로 3분 준비 운동을 한 뒤 시작하고, 천천히 걷기·스트레칭 3분 정리 운동으로 마무리해요. 머리가 심장보다 낮아지는 자세, 긴 플랭크, 힘껏 버티기는 넣지 않았어요.</p>
       </section>
 
       <section class="gcard" aria-label="주간 권장 스케줄">
@@ -464,7 +482,8 @@
         <input type="file" id="importFile" accept="application/json,.json" hidden>
         <p class="backup-msg" id="backupMsg" role="status"></p>
       </section>
-      <p class="gfoot">장비 없이 맨손으로 · 집에서 15분 남짓 · 물구나무나 숨 참는 정지 동작은 빼고 만들었어요. 인터넷이 없어도 열려요.</p>
+      <p class="gfoot">장비 없이 맨손으로 · 준비·정리까지 20분 남짓 · 물구나무처럼 머리가 심장보다 낮아지는 자세, 긴 플랭크, 숨 참는 정지 동작은 빼고 만들었어요. 인터넷이 없어도 열려요.</p>
+      <p class="gfoot" id="appVer" style="margin-top:6px">앱 버전 v2 · 오프라인 캐시 최신</p>
     </div>
   </section>
 </div>
@@ -505,6 +524,7 @@
     <div class="t-sub" id="tSub"></div>
     <div class="t-count"><span id="tNum">3</span><span class="u">초</span></div>
     <div class="t-cue" id="tCue"></div>
+    <button class="t-resume" id="tResume" data-act="t-resume" hidden>계속하기</button>
     <div class="t-prog">
       <div class="lbl" id="tProgLbl"></div>
       <div class="bar"><i id="tProgBar"></i></div>
@@ -570,11 +590,11 @@
           alt: '무릎이 불편하면 벽에 손을 가볍게 짚고 반만 앉아요. 의자에 앉았다 일어나도 좋아요.'
         },
         {
-          id: 'push_wall', name: '벽/무릎 푸시업',
+          id: 'push_wall', name: '벽·책상 푸시업',
           lv: { easy: { t: '6회', w: 22 }, std: { t: '8회', w: 30 }, hard: { t: '12회', w: 44 } },
-          pose: '손은 어깨보다 조금 넓게 벽(또는 바닥)에 짚어요. 머리부터 발끝까지 한 줄을 유지하고, 팔꿈치는 몸 옆 45도 방향으로 굽혀요.',
-          breath: '가슴이 가까워질 때 마시고, 밀어낼 때 내쉬어요.',
-          alt: '벽에 가까이 설수록 가벼워요. 무릎을 대고 하면 조금 더 힘이 들어요.'
+          pose: '손은 어깨보다 조금 넓게 벽이나 단단한 책상에 짚어요. 머리부터 발끝까지 한 줄을 유지하고, 팔꿈치는 몸 옆 45도 방향으로 굽혀요.',
+          breath: '가슴이 가까워질 때 마시고, 밀어낼 때 입으로 길게 내쉬어요.',
+          alt: '벽에 가까이 설수록 가벼워요. 책상보다 높은 벽에서 하면 더 편해요.'
         },
         {
           id: 'glute_bridge', name: '글루트 브릿지',
@@ -617,11 +637,11 @@
           alt: '벽을 잡고 한 발씩 가볍게, 또는 의자에 앉았다 일어나기.'
         },
         {
-          id: 'plank_hold', name: '호흡 유지 플랭크',
-          lv: { easy: { t: '15초', w: 15 }, std: { t: '25초', w: 25 }, hard: { t: '40초', w: 40 } },
-          pose: '팔꿈치는 어깨 아래, 몸은 머리부터 발끝까지 한 줄. 엉덩이가 올라가거나 처지지 않게 배에 힘을 주고 목은 길게 펴요.',
-          breath: '숨을 참지 말고 코로 마시고 입으로 천천히 내쉬어요. 숨이 차면 시간을 줄여도 괜찮아요.',
-          alt: '무릎을 내려 플랭크, 또는 벽을 짚고 서서 하는 플랭크. 10초씩 나눠서 해도 좋아요.'
+          id: 'plank_hold', name: '짧은 플랭크 (호흡 유지)',
+          lv: { easy: { t: '10초', w: 10 }, std: { t: '15초', w: 15 }, hard: { t: '20초', w: 20 } },
+          pose: '팔꿈치는 어깨 아래, 몸은 머리부터 발끝까지 한 줄. 엉덩이가 올라가거나 처지지 않게 배에 힘을 주고 목은 길게 펴요. 힘껏 버티지 않고 짧게 해요.',
+          breath: '숨을 참지 말고 코로 마시고 입으로 천천히 내쉬어요. 숨이 차면 바로 멈추고 시간을 줄여도 괜찮아요.',
+          alt: '무릎을 내려 플랭크, 또는 벽을 짚고 서서 하는 플랭크. 5~10초씩 나눠서 해도 좋아요.'
         },
         {
           id: 'dead_bug', name: '데드버그',
@@ -647,7 +667,7 @@
           lv: { easy: { t: '6회', w: 24 }, std: { t: '8회', w: 32 }, hard: { t: '12회', w: 46 } },
           pose: '등받이 없는 의자나 책상처럼 높은 곳에 손을 짚어요. 몸을 머리부터 발끝까지 한 줄로 두고 가슴을 손 쪽으로 내려요.',
           breath: '내려갈 때 마시고, 밀어낼 때 내쉬어요.',
-          alt: '벽 푸시업으로 더 가볍게, 또는 무릎을 대고 해요.'
+          alt: '벽 푸시업으로 더 가볍게 해요. 책상을 조금 높여도 편해요.'
         },
         {
           id: 'ytw', name: 'Y-T-W 등 조이기',
@@ -655,6 +675,20 @@
           pose: '가슴을 살짝 열고 어깨를 귀에서 멀어지게 내려요. 팔을 Y자, T자, W자로 한 번씩 만들며 날개뼈를 등 가운데로 모아요.',
           breath: '팔을 올릴 때 내쉬고, 내릴 때 마셔요.',
           alt: '앉아서 하거나, 팔을 만드는 범위를 작게 줄여도 좋아요.'
+        },
+        {
+          id: 'wall_wy', name: '벽 W·Y 올리기',
+          lv: { easy: { t: '6회', w: 22 }, std: { t: '8회', w: 30 }, hard: { t: '10회', w: 40 } },
+          pose: '벽에 등을 대고 서서 팔꿈치를 옆으로 굽혀 W자를 만들어요. 팔꿈치와 손등을 벽에 가깝게 유지하며 위로 미끄러뜨려 Y자까지 올려요. 어깨는 귀에서 멀어지게 내려요.',
+          breath: '위로 올릴 때 입으로 길게 내쉬고, 내릴 때 코로 마셔요. 벽에서 어깨가 떨어지지 않게 해요.',
+          alt: '앉아서 팔꿈치를 옆에 두고 W-Y만 작게, 또는 벽 없이 서서 해도 좋아요.'
+        },
+        {
+          id: 'scap_squeeze', name: '서서 날개뼈 모으기',
+          lv: { easy: { t: '6회', w: 20 }, std: { t: '8회', w: 26 }, hard: { t: '12회', w: 36 } },
+          pose: '등을 곧게 세우고 팔은 몸 옆에 자연스럽게 둬요. 어깨를 내린 채 날개뼈를 등 가운데로 천천히 모았다가 1~2초만 가볍게 유지하고 풀어요. 힘껏 오므리지 않아요.',
+          breath: '모을 때 입으로 내쉬고, 풀 때 마셔요. 숨을 참고 버티지 않아요.',
+          alt: '흉추 오픈 스트레치로 대신하거나, 앉아서 해도 좋아요.'
         },
         {
           id: 'chest_open', name: '흉추 오픈 스트레치',
@@ -672,8 +706,8 @@
         },
         {
           id: 'side_plank', name: '사이드 플랭크 (짧게)',
-          lv: { easy: { t: '좌우 8초씩', w: 16 }, std: { t: '좌우 12초씩', w: 24 }, hard: { t: '좌우 20초씩', w: 40 } },
-          pose: '옆으로 누워 팔꿈치를 어깨 아래에 둬요. 무릎을 굽히고 몸을 지탱하며 목과 허리를 일직선으로. 머리를 아래로 떨어뜨리지 않아요.',
+          lv: { easy: { t: '좌우 5초씩', w: 10 }, std: { t: '좌우 8초씩', w: 16 }, hard: { t: '좌우 12초씩', w: 24 } },
+          pose: '옆으로 누워 팔꿈치를 어깨 아래에 둬요. 무릎을 굽히고 몸을 지탱하며 목과 허리를 일직선으로. 머리를 아래로 떨어뜨리지 않고 힘껏 버티지 않아요.',
           breath: '숨을 참지 말고 천천히 내쉬어요. 힘들면 무릎을 내리고 짧게.',
           alt: '무릎을 굽힌 채로만, 또는 앉아서 옆구리 비틀기.'
         }
@@ -723,13 +757,15 @@
 
   var PREP_SEC = 3;
   var REST_SEC = 30;
+  var WARM_SEC = 180;
+  var COOL_SEC = 180;
   var WEEK_GOAL = 4;
 
   function routineSec(code, lv) {
     var r = ROUTINES[code], sets = LEVELS[lv].sets;
     var n = r.ex.length * sets, work = 0;
     r.ex.forEach(function (ex) { work += ex.lv[lv].w * sets; });
-    return work + n * PREP_SEC + (n - 1) * REST_SEC;
+    return WARM_SEC + COOL_SEC + work + n * PREP_SEC + (n - 1) * REST_SEC;
   }
   function routineMin(code, lv) { return Math.round(routineSec(code, lv) / 60); }
 
@@ -811,11 +847,12 @@
   var tName = $('tName'), tSound = $('tSound'), tSoundLbl = $('tSoundLbl');
   var tRun = $('tRun'), tDone = $('tDone'), tCtl = $('tCtl'), tDoneCtl = $('tDoneCtl');
   var tPhase = $('tPhase'), tEx = $('tEx'), tSub = $('tSub'), tNum = $('tNum'), tCue = $('tCue');
-  var tProgLbl = $('tProgLbl'), tProgBar = $('tProgBar'), tMain = $('tMain'), tMainUse = $('tMainUse');
+  var tProgLbl = $('tProgLbl'), tProgBar = $('tProgBar'), tMain = $('tMain'), tMainUse = $('tMainUse'), tResume = $('tResume');
   var tDoneSub = $('tDoneSub');
   var installBar = $('installBar'), importFile = $('importFile'), backupMsg = $('backupMsg');
 
   var view = 'today';
+  var reloadPending = false;
   var openEx = {};
   var calY, calM, selDate;
 
@@ -1071,7 +1108,7 @@
   }
 
   /* ================= 타이머 ================= */
-  var T = { open: false, items: [], idx: 0, phase: 'closed', endAt: 0, remain: 0, paused: false, timerId: null, date: null, rt: null, lv: null };
+  var T = { open: false, items: [], idx: 0, phase: 'closed', endAt: 0, remain: 0, paused: false, autoPaused: false, timerId: null, date: null, rt: null, lv: null };
 
   function makeItems(date, rt, lv, includeChecked) {
     var sets = LEVELS[lv].sets, items = [];
@@ -1090,11 +1127,11 @@
     var items = routineDone(date, rt) ? makeItems(date, rt, lv, true) : makeItems(date, rt, lv, false);
     if (!items.length) items = makeItems(date, rt, lv, true);
     if (!items.length) return;
-    T.open = true; T.items = items; T.idx = 0; T.date = date; T.rt = rt; T.lv = lv; T.paused = false;
+    T.open = true; T.items = items; T.idx = 0; T.date = date; T.rt = rt; T.lv = lv; T.paused = false; T.autoPaused = false;
     unlockAudio();
     timerEl.hidden = false;
     document.body.classList.add('noscroll');
-    enterPhase('prep');
+    enterPhase('warm');
     keepAwake();
     if (T.timerId) clearInterval(T.timerId);
     T.timerId = setInterval(tick, 80);
@@ -1103,7 +1140,7 @@
   var wakeLock = null;
   function keepAwake() {
     try {
-      if (!T.open || T.phase === 'done' || !navigator.wakeLock || !navigator.wakeLock.request) return;
+      if (!T.open || T.paused || T.phase === 'done' || T.phase === 'closed' || !navigator.wakeLock || !navigator.wakeLock.request) return;
       if (wakeLock) return;
       navigator.wakeLock.request('screen').then(function (l) {
         wakeLock = l;
@@ -1114,28 +1151,42 @@
   function releaseAwake() {
     try { if (wakeLock) { wakeLock.release(); wakeLock = null; } } catch (e) {}
   }
+  // 백그라운드·화면 잠금으로 JS가 멈추기 전에 자동으로 시간을 멈춰 둔다.
+  function autoPause() {
+    if (!T.open || T.paused || T.phase === 'done' || T.phase === 'closed') return;
+    T.remain = Math.max(0, T.endAt - Date.now());
+    T.paused = true;
+    T.autoPaused = true;
+    releaseAwake();
+    renderTimer();
+  }
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden) return;
-    if (T.open && T.phase !== 'done' && T.phase !== 'closed') { tick(); renderTimer(); keepAwake(); }
+    if (document.hidden) { autoPause(); return; }
+    if (!T.open || T.phase === 'done' || T.phase === 'closed') return;
+    if (T.paused) { renderTimer(); return; }
+    tick(); renderTimer(); keepAwake();
   });
 
   function closeTimer() {
-    T.open = false; T.phase = 'closed'; T.paused = false;
+    T.open = false; T.phase = 'closed'; T.paused = false; T.autoPaused = false;
     releaseAwake();
     if (T.timerId) { clearInterval(T.timerId); T.timerId = null; }
     timerEl.hidden = true;
     document.body.classList.remove('noscroll');
     renderToday();
     if (view === 'cal') renderCal();
+    if (reloadPending) { reloadPending = false; window.location.reload(); }
   }
 
   function enterPhase(phase) {
-    T.phase = phase; T.paused = false;
-    var ms = phase === 'prep' ? PREP_SEC * 1000 : phase === 'work' ? T.items[T.idx].work * 1000 : REST_SEC * 1000;
+    T.phase = phase; T.paused = false; T.autoPaused = false;
+    var ms = phase === 'prep' ? PREP_SEC * 1000 : phase === 'work' ? T.items[T.idx].work * 1000 : phase === 'rest' ? REST_SEC * 1000 : phase === 'warm' ? WARM_SEC * 1000 : COOL_SEC * 1000;
     T.remain = ms;
     T.endAt = Date.now() + ms;
     if (phase === 'work') beep(660, 0.14);
     else if (phase === 'rest') beep(523.25, 0.14);
+    else if (phase === 'warm') beep(440, 0.12);
+    else if (phase === 'cool') beep(523.25, 0.14);
     renderTimer();
   }
 
@@ -1147,6 +1198,7 @@
   }
 
   function onPhaseEnd() {
+    if (T.phase === 'warm') { enterPhase('prep'); return; }
     if (T.phase === 'prep') { enterPhase('work'); return; }
     if (T.phase === 'work') {
       var it = T.items[T.idx];
@@ -1154,17 +1206,19 @@
       syncDone(T.date, T.rt, T.lv, false);
       renderToday();
       if (view === 'cal') renderCal();
-      if (T.idx >= T.items.length - 1) { finishTimer(); return; }
+      if (T.idx >= T.items.length - 1) { enterPhase('cool'); return; }
       enterPhase('rest'); return;
     }
     if (T.phase === 'rest') {
       if (T.idx < T.items.length - 1) { T.idx++; enterPhase('prep'); }
-      else finishTimer();
+      else enterPhase('cool');
+      return;
     }
+    if (T.phase === 'cool') finishTimer();
   }
 
   function finishTimer() {
-    T.phase = 'done'; T.paused = false;
+    T.phase = 'done'; T.paused = false; T.autoPaused = false;
     releaseAwake();
     if (T.timerId) { clearInterval(T.timerId); T.timerId = null; }
     // 타이머를 끝까지 마친 것도 오늘 완료로 남긴다 (중간에 건너뛴 세트가 있어도)
@@ -1175,10 +1229,23 @@
     chime();
   }
 
+  function resumeFromPause() {
+    if (!T.open || !T.paused) return;
+    T.endAt = Date.now() + T.remain;
+    T.paused = false;
+    T.autoPaused = false;
+    unlockAudio();
+    keepAwake();
+    renderTimer();
+  }
+
   function togglePause() {
     if (!T.open || T.phase === 'done' || T.phase === 'closed') return;
-    if (T.paused) { T.endAt = Date.now() + T.remain; T.paused = false; }
-    else { T.remain = Math.max(0, T.endAt - Date.now()); T.paused = true; }
+    if (T.paused) { resumeFromPause(); return; }
+    T.remain = Math.max(0, T.endAt - Date.now());
+    T.paused = true;
+    T.autoPaused = false;
+    releaseAwake();
     renderTimer();
   }
 
@@ -1191,8 +1258,10 @@
 
   function skipPhase() {
     if (!T.open || T.phase === 'done' || T.phase === 'closed') return;
+    if (T.phase === 'warm') { enterPhase('prep'); return; }
+    if (T.phase === 'cool') { finishTimer(); return; }
     if (T.phase === 'rest') {
-      if (T.idx < T.items.length - 1) { T.idx++; enterPhase('prep'); } else finishTimer();
+      if (T.idx < T.items.length - 1) { T.idx++; enterPhase('prep'); } else enterPhase('cool');
       return;
     }
     // 준비·운동 중 건너뛰기: 이 세트는 체크하지 않고 다음으로
@@ -1209,6 +1278,7 @@
     updateSoundBtn();
 
     if (T.phase === 'done') {
+      timerEl.setAttribute('data-phase', 'done');
       tRun.hidden = true; tDone.hidden = false; tCtl.hidden = true; tDoneCtl.hidden = false;
       var total = ROUTINES[rt].ex.length * LEVELS[lv].sets;
       tDoneSub.textContent = rt + ' · ' + ROUTINES[rt].name + ' · ' + total + '세트 · 약 ' + routineMin(rt, lv) + '분';
@@ -1216,16 +1286,24 @@
     }
 
     tRun.hidden = false; tDone.hidden = true; tCtl.hidden = false; tDoneCtl.hidden = true;
+    timerEl.setAttribute('data-phase', T.paused ? 'paused' : T.phase);
     var it = T.items[T.idx], nxt = T.items[T.idx + 1];
     var phaseTxt = '준비', cls = 't-phase', exName = it.name, sub = it.setNo + '세트 · ' + it.target, cue = '편하게 자리를 잡고 숨을 고르세요.';
-    if (T.phase === 'work') { phaseTxt = '운동'; cue = it.breath; }
+    if (T.phase === 'warm') { phaseTxt = '준비 운동'; cls = 't-phase warm'; exName = '준비 운동'; sub = '3분 · 제자리 걷기 · 어깨 돌리기'; cue = '제자리에서 천천히 걸으며 어깨와 팔을 부드럽게 돌려요. 숨은 편하게 이어가요.'; }
+    if (T.phase === 'work') { phaseTxt = '운동'; cls = 't-phase work'; cue = it.breath + ' 숨은 입으로 소리 내어 세며 내쉬어요.'; }
     if (T.phase === 'rest') {
       phaseTxt = '휴식'; cls = 't-phase rest';
       exName = nxt ? nxt.name : '마무리';
       sub = nxt ? ('다음 · ' + nxt.setNo + '세트 ' + nxt.target) : '마무리';
       cue = '숨을 천천히 내쉬며 다음 동작을 준비해요.';
     }
-    if (T.paused) { phaseTxt = '일시정지'; cls = 't-phase paused'; }
+    if (T.phase === 'cool') { phaseTxt = '정리 운동'; cls = 't-phase cool'; exName = '정리 운동'; sub = '3분 · 천천히 걷기 · 스트레칭'; cue = '속도를 줄여 천천히 걸으며 숨을 고르고, 어깨와 다리를 가볍게 풀어요.'; }
+    if (T.paused) {
+      phaseTxt = T.autoPaused ? '잠시 멈춤' : '일시정지';
+      cls = T.autoPaused ? 't-phase auto' : 't-phase paused';
+      if (T.autoPaused) cue = '화면이 꺼지거나 다른 앱으로 가서 잠시 멈췄어요. 준비되면 계속하세요.';
+    }
+    tResume.hidden = !(T.paused && T.autoPaused);
     tPhase.className = cls;
     tPhase.textContent = phaseTxt;
     tEx.textContent = exName;
@@ -1236,8 +1314,14 @@
     tNum.textContent = Math.max(0, Math.min(999, Math.ceil(remMs / 1000)));
 
     var doneN = (T.phase === 'rest') ? T.idx + 1 : T.idx;
-    tProgLbl.textContent = '진행 ' + doneN + ' / ' + T.items.length + '세트';
-    tProgBar.style.width = Math.round(doneN / T.items.length * 100) + '%';
+    if (T.phase === 'cool') doneN = T.items.length;
+    if (T.phase === 'warm') {
+      tProgLbl.textContent = '준비 운동 · 곧 시작해요';
+      tProgBar.style.width = '0%';
+    } else {
+      tProgLbl.textContent = '진행 ' + doneN + ' / ' + T.items.length + '세트';
+      tProgBar.style.width = Math.round(doneN / T.items.length * 100) + '%';
+    }
 
     tMainUse.setAttribute('href', T.paused ? '#glyph-play' : '#glyph-pause');
     tMain.setAttribute('aria-label', T.paused ? '재개' : '일시정지');
@@ -1298,6 +1382,7 @@
     else if (act === 't-toggle') { togglePause(); }
     else if (act === 't-plus') { addTen(); }
     else if (act === 't-skip') { skipPhase(); }
+    else if (act === 't-resume') { resumeFromPause(); }
     else if (act === 'export') { exportData(); }
     else if (act === 'import-data') { importFile.value = ''; importFile.click(); }
     else if (act === 'install-close') { hideInstall(); }
@@ -1369,8 +1454,21 @@
   }
   function registerSW() {
     if (!('serviceWorker' in navigator)) return;
+    var hadController = !!navigator.serviceWorker.controller;
+    var reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!hadController || reloaded) return;
+      reloaded = true;
+      if (T.open) { reloadPending = true; return; }
+      window.location.reload();
+    });
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('./sw.js').catch(function () {});
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) {
+        if (reg.update) reg.update();
+        document.addEventListener('visibilitychange', function () {
+          if (!document.hidden && reg.update) reg.update();
+        });
+      }).catch(function () {});
     });
   }
   function init() {
