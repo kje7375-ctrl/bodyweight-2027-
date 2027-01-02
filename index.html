@@ -390,6 +390,27 @@
   .pose-stage .pose-canvas.pose-big { width: 100%; max-width: none; margin: 0; }
   .t-pose-wrap .pose-canvas.pose-timer { margin: 14px auto 0; }
 
+  /* ---------- v7: 실제 운동시간 체크 · 월간 운동 시간 ---------- */
+  .t-elapsed { display: inline-flex; align-items: center; gap: 6px; height: 30px; margin-bottom: 10px; padding: 0 13px; border-radius: 999px; background: var(--card); font-size: 13px; font-weight: 600; color: var(--quiet); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .t-elapsed .te-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--blue); flex: none; }
+  .timer[data-phase="paused"] .t-elapsed .te-dot { background: var(--faint); }
+  .t-elapsed b { font-size: 14.5px; font-weight: 800; color: var(--text); letter-spacing: .01em; }
+  .t-elapsed .te-sep { color: var(--faint); }
+  #tStartLbl { font-weight: 500; }
+  .t-actual { color: var(--text); font-weight: 800; }
+  .t-range { white-space: nowrap; color: var(--quiet); }
+  .time-card { margin-top: 12px; padding: 16px; border-radius: var(--r-card); background: var(--card); }
+  .time-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .time-top .t { font-size: 15px; font-weight: 600; }
+  .time-top .v { font-size: 13px; font-weight: 600; color: var(--quiet); }
+  .time-big { margin-top: 4px; font-size: 30px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .time-meta { margin-top: 4px; font-size: 13px; color: var(--quiet); font-variant-numeric: tabular-nums; }
+  .day-times { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .time-tag { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 4px 11px; border-radius: 999px; background: color-mix(in srgb, var(--blue) 12%, var(--fill)); font-size: 13px; font-weight: 600; line-height: 1.25; font-variant-numeric: tabular-nums; }
+  .time-tag .glyph { width: 15px; height: 15px; color: var(--blue); }
+  .time-tag .trt { color: var(--quiet); font-weight: 700; }
+  .time-tag .tr { color: var(--quiet); font-weight: 500; }
+
   @media (prefers-reduced-motion: reduce) {
     .pose-anim .pf { animation: none !important; }
     .pose-anim .pf.pa { opacity: 1; }
@@ -419,6 +440,7 @@
   <symbol id="glyph-book" viewBox="0 0 24 24"><path d="M5 5a2.6 2.6 0 0 1 2.6-2.6H19v16.4H7.6A2.6 2.6 0 0 0 5 21.4z"/><path d="M5 18.8a2.6 2.6 0 0 1 2.6-2.6H19"/></symbol>
   <symbol id="glyph-bell" viewBox="0 0 24 24"><path d="M18 9.2a6 6 0 1 0-12 0c0 4.6-1.8 5.9-1.8 5.9h15.6S18 13.8 18 9.2z"/><path d="M10 18.6a2.1 2.1 0 0 0 4 0"/></symbol>
   <symbol id="glyph-share" viewBox="0 0 24 24"><path d="M12 3.4v11.2M8.2 7 12 3.4 15.8 7"/><path d="M5.4 12.2v5.4a2.4 2.4 0 0 0 2.4 2.4h8.4a2.4 2.4 0 0 0 2.4-2.4v-5.4"/></symbol>
+  <symbol id="glyph-clock" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.6"/><path d="M12 8.8V13l2.8 1.8"/><path d="M9.4 3.2h5.2M12 3.2v2.2"/></symbol>
 </svg>
 <svg id="poseSprite" width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true" focusable="false">
   <symbol id="pose-squat_slow" viewBox="0 0 240 160"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M34 137 H206" stroke="var(--pose-muted)" stroke-width="4"/><path d="M44 144 l7 -5 M70 144 l7 -5 M96 144 l7 -5 M122 144 l7 -5 M148 144 l7 -5 M174 144 l7 -5" stroke="var(--pose-muted)" stroke-width="3"/><path d="M96 90 L130 100 L114 128" stroke="var(--pose-ink2)" stroke-width="14"/><path d="M104 132 L122 133 L136 133" stroke="var(--pose-ink2)" stroke-width="10"/><path d="M104 88 L118 50" stroke="var(--pose-ink)" stroke-width="22"/><path d="M114 52 L136 62 L154 54" stroke="var(--pose-ink2)" stroke-width="10"/><path d="M106 88 L144 98 L126 128" stroke="var(--pose-ink)" stroke-width="15"/><path d="M116 131 L132 133 L148 133" stroke="var(--pose-ink)" stroke-width="11"/><path d="M118 50 L140 58 L160 48" stroke="var(--pose-ink)" stroke-width="11"/><circle cx="128" cy="34" r="11" fill="var(--pose-ink)" stroke="none"/><path d="M68 66 L68 98" stroke="var(--pose-accent)" stroke-width="5"/><path d="M63.0 90.5 L68.0 98.0 M73.0 90.5 L68.0 98.0" stroke="var(--pose-accent)" stroke-width="5"/><circle cx="144" cy="98" r="4.5" fill="var(--pose-accent)" stroke="none"/></g></symbol>
@@ -523,6 +545,12 @@
         <div class="bar" role="progressbar" aria-label="이번 주 목표" aria-valuemin="0" aria-valuemax="4" aria-valuenow="0" id="weekBarWrap"><i id="weekBar"></i></div>
       </section>
 
+      <section class="time-card" aria-label="운동 시간 요약">
+        <div class="time-top"><span class="t" id="calTimeLbl">이번 달 운동 시간</span><span class="v" id="calTimeDays">0일 운동</span></div>
+        <div class="time-big" id="calTimeMonth">0분</div>
+        <div class="time-meta" id="calTimeTotal">총 누적 0분</div>
+      </section>
+
       <section class="cal-card" aria-label="월간 달력">
         <div class="cal-nav">
           <button class="cal-arrow" id="calPrev" data-act="cal-prev" aria-label="이전 달"><svg class="glyph" aria-hidden="true"><use href="#glyph-chevron-left"></use></svg></button>
@@ -535,6 +563,7 @@
       <section class="day-card" aria-label="선택한 날 기록">
         <div class="day-head"><h3 id="dayTitle"></h3></div>
         <div class="day-done" id="dayDone"></div>
+        <div class="day-times" id="dayTimes" hidden></div>
 
         <p class="field-label" id="condLabel">컨디션</p>
         <div class="conds" id="dayConds" role="group" aria-labelledby="condLabel">
@@ -627,7 +656,7 @@
         <p class="backup-msg" id="backupMsg" role="status"></p>
       </section>
       <p class="gfoot">장비 없이 맨손으로 · 준비·정리까지 20~30분 · 물구나무처럼 머리가 심장보다 낮아지는 자세, 긴 플랭크, 숨 참는 정지 동작은 빼고 만들었어요. 인터넷이 없어도 열려요.</p>
-      <p class="gfoot" id="appVer" style="margin-top:6px">앱 버전 v6 · 오프라인 캐시 최신</p>
+      <p class="gfoot" id="appVer" style="margin-top:6px">앱 버전 v7 · 오프라인 캐시 최신</p>
     </div>
   </section>
 </div>
@@ -663,6 +692,7 @@
   </div>
 
   <div class="t-body" id="tRun">
+    <div class="t-elapsed" id="tElapsed"><span class="te-dot" aria-hidden="true"></span><span>총 경과</span><b id="tElapsedVal">00:00</b><span class="te-sep" aria-hidden="true">·</span><span id="tStartLbl">시작 --:--</span></div>
     <div class="t-phase" id="tPhase">준비</div>
     <div class="t-ex" id="tEx"></div>
     <div class="t-sub" id="tSub"></div>
@@ -1325,6 +1355,49 @@
   }
   function routineMin(code, lv) { return Math.round(routineSec(code, lv) / 60); }
 
+  /* ---------- v7: 실제 운동시간 기록 도우미 ---------- */
+  function fmtStopwatch(ms) {
+    var t = Math.max(0, Math.floor((+ms || 0) / 1000));
+    var h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+    return h > 0 ? (h + ':' + pad2(m) + ':' + pad2(s)) : (pad2(m) + ':' + pad2(s));
+  }
+  function fmtElapsed(sec) {
+    var t = Math.max(0, Math.round(+sec || 0));
+    var h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+    if (h > 0) return h + '시간 ' + pad2(m) + '분 ' + pad2(s) + '초';
+    if (m > 0) return m + '분 ' + pad2(s) + '초';
+    return s + '초';
+  }
+  function fmtTotal(sec) {
+    var t = Math.max(0, Math.round(+sec || 0));
+    if (t <= 0) return '0분';
+    var h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+    if (h > 0) return h + '시간' + (m > 0 ? ' ' + m + '분' : '');
+    if (m > 0) return s > 0 ? (m + '분 ' + s + '초') : (m + '분');
+    return s + '초';
+  }
+  function fmtClock(ms) {
+    var d = new Date(ms || Date.now());
+    return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+  function sessKey(date) { return 'bw_time_' + date; }
+  function sessionsOf(date) {
+    var raw = LS.get(sessKey(date)), out = [];
+    if (!raw) return out;
+    try {
+      var arr = JSON.parse(raw);
+      if (Array.isArray(arr)) arr.forEach(function (s) {
+        if (s && typeof s === 'object' && isFinite(+s.elapsedSec)) out.push(s);
+      });
+    } catch (e) {}
+    return out;
+  }
+  function addSession(date, rec) {
+    var list = sessionsOf(date);
+    list.push(rec);
+    LS.set(sessKey(date), JSON.stringify(list));
+  }
+
   /* ================= 키 ================= */
   function setKey(date, rt, exId, n) { return 'bw_set_' + date + '_' + rt + '_' + exId + '_' + n; }
 
@@ -1407,6 +1480,8 @@
   var tPoseWrap = $('tPoseWrap'), tPoseKey = '';
   var tProgLbl = $('tProgLbl'), tProgBar = $('tProgBar'), tMain = $('tMain'), tMainUse = $('tMainUse'), tResume = $('tResume');
   var tDoneSub = $('tDoneSub');
+  var tElapsedVal = $('tElapsedVal'), tStartLbl = $('tStartLbl'), dayTimes = $('dayTimes');
+  var calTimeLbl = $('calTimeLbl'), calTimeDays = $('calTimeDays'), calTimeMonth = $('calTimeMonth'), calTimeTotal = $('calTimeTotal');
   var installBar = $('installBar'), importFile = $('importFile'), backupMsg = $('backupMsg');
 
   var view = 'today';
@@ -1586,6 +1661,28 @@
 
     var first = new Date(calY, calM, 1).getDay();
     var dim = new Date(calY, calM + 1, 0).getDate();
+    var mTot = 0, mDays = 0, aTot = 0, totalDays = 0;
+    for (var md = 1; md <= dim; md++) {
+      var mds = calY + '-' + pad2(calM + 1) + '-' + pad2(md);
+      var mss = sessionsOf(mds);
+      if (mss.length) {
+        mDays++;
+        mss.forEach(function (s) { mTot += Math.max(0, +s.elapsedSec || 0); });
+      }
+    }
+    LS.keys().forEach(function (k) {
+      if (k.indexOf('bw_time_') === 0) {
+        sessionsOf(k.slice('bw_time_'.length)).forEach(function (s) { aTot += Math.max(0, +s.elapsedSec || 0); });
+      } else if (k.indexOf('bw_done_') === 0 && LS.get(k)) {
+        totalDays++;
+      }
+    });
+    if (calTimeLbl) {
+      calTimeLbl.textContent = calY + '년 ' + (calM + 1) + '월 운동 시간';
+      calTimeDays.textContent = mDays + '일 운동';
+      calTimeMonth.textContent = fmtTotal(mTot);
+      calTimeTotal.textContent = '총 누적 ' + fmtTotal(aTot) + ' · ' + totalDays + '일';
+    }
     var tISO = todayISO();
     var html = '';
     for (var w = 0; w < 7; w++) {
@@ -1614,6 +1711,20 @@
       html += '<span class="tag">' + code + ' · ' + ROUTINES[code].name + ' ' + part[code] + '세트 진행</span>';
     });
     dayDone.innerHTML = html || '<p class="empty-note">아직 기록이 없어요. 오늘 탭에서 루틴을 시작하면 여기에 쌓여요.</p>';
+    if (dayTimes) {
+      var sHtml = '';
+      sessionsOf(ds).forEach(function (s) {
+        var code = ROUTINES[s.rt] ? s.rt : '';
+        var st = /^\d{2}:\d{2}$/.test(String(s.startedAt || '')) ? s.startedAt : '';
+        var en = /^\d{2}:\d{2}$/.test(String(s.endedAt || '')) ? s.endedAt : '';
+        sHtml += '<span class="time-tag"><svg class="glyph" aria-hidden="true"><use href="#glyph-clock"></use></svg>' +
+          (code ? '<span class="trt">' + code + '</span>' : '') +
+          '<b>' + fmtElapsed(s.elapsedSec) + '</b>' +
+          (st && en ? '<span class="tr">' + st + '~' + en + '</span>' : '') + '</span>';
+      });
+      dayTimes.hidden = !sHtml;
+      dayTimes.innerHTML = sHtml;
+    }
     var cond = LS.get('bw_cond_' + ds) || '';
     Array.prototype.forEach.call(dayConds.querySelectorAll('.cond'), function (b) {
       b.setAttribute('aria-pressed', b.getAttribute('data-v') === cond ? 'true' : 'false');
@@ -1717,7 +1828,7 @@
   }
 
   /* ================= 타이머 ================= */
-  var T = { open: false, items: [], idx: 0, phase: 'closed', endAt: 0, remain: 0, paused: false, autoPaused: false, timerId: null, date: null, rt: null, lv: null };
+  var T = { open: false, items: [], idx: 0, phase: 'closed', endAt: 0, remain: 0, paused: false, autoPaused: false, timerId: null, date: null, rt: null, lv: null, elapsedMs: 0, runSince: 0, startedAt: 0, lastRec: null };
 
   function makeItems(date, rt, lv, includeChecked) {
     var sets = LEVELS[lv].sets, items = [];
@@ -1731,12 +1842,26 @@
     return items;
   }
 
+  function freezeElapsed() {
+    if (T.runSince) { T.elapsedMs += Math.max(0, Date.now() - T.runSince); T.runSince = 0; }
+  }
+  function elapsedNow() {
+    var ms = T.elapsedMs;
+    if (T.runSince && T.open && !T.paused && T.phase !== 'done' && T.phase !== 'closed') ms += Math.max(0, Date.now() - T.runSince);
+    return ms;
+  }
+  function updateElapsed() {
+    if (tElapsedVal) tElapsedVal.textContent = fmtStopwatch(elapsedNow());
+    if (tStartLbl) tStartLbl.textContent = '시작 ' + (T.startedAt ? fmtClock(T.startedAt) : '--:--');
+  }
+
   function startTimer() {
     var date = todayISO(), rt = state.routine(), lv = state.level();
     var items = routineDone(date, rt) ? makeItems(date, rt, lv, true) : makeItems(date, rt, lv, false);
     if (!items.length) items = makeItems(date, rt, lv, true);
     if (!items.length) return;
     T.open = true; T.items = items; T.idx = 0; T.date = date; T.rt = rt; T.lv = lv; T.paused = false; T.autoPaused = false;
+    T.startedAt = Date.now(); T.elapsedMs = 0; T.runSince = T.startedAt; T.lastRec = null;
     unlockAudio();
     timerEl.hidden = false;
     document.body.classList.add('noscroll');
@@ -1763,6 +1888,7 @@
   // 백그라운드·화면 잠금으로 JS가 멈추기 전에 자동으로 시간을 멈춰 둔다.
   function autoPause() {
     if (!T.open || T.paused || T.phase === 'done' || T.phase === 'closed') return;
+    freezeElapsed();
     T.remain = Math.max(0, T.endAt - Date.now());
     T.paused = true;
     T.autoPaused = true;
@@ -1777,6 +1903,7 @@
   });
 
   function closeTimer() {
+    freezeElapsed(); T.runSince = 0;
     T.open = false; T.phase = 'closed'; T.paused = false; T.autoPaused = false;
     if (v6TimerCtrl) v6TimerCtrl.ctrl.setPlaying(false);
     releaseAwake();
@@ -1790,6 +1917,7 @@
 
   function enterPhase(phase) {
     T.phase = phase; T.paused = false; T.autoPaused = false;
+    if (T.open && !T.runSince) T.runSince = Date.now();
     var ms = phase === 'prep' ? PREP_SEC * 1000 : phase === 'work' ? T.items[T.idx].work * 1000 : phase === 'rest' ? restSecFor(T.rt, T.lv) * 1000 : phase === 'warm' ? WARM_SEC * 1000 : COOL_SEC * 1000;
     T.remain = ms;
     T.endAt = Date.now() + ms;
@@ -1805,6 +1933,7 @@
     var rem = T.endAt - Date.now();
     if (rem <= 0) { onPhaseEnd(); return; }
     tNum.textContent = Math.min(999, Math.ceil(rem / 1000));
+    updateElapsed();
   }
 
   function onPhaseEnd() {
@@ -1828,6 +1957,12 @@
   }
 
   function finishTimer() {
+    if (T.phase === 'done' || T.phase === 'closed') return;
+    freezeElapsed();
+    var endMs = Date.now();
+    var elapsedSec = Math.max(0, Math.round(T.elapsedMs / 1000));
+    T.lastRec = { rt: T.rt, lv: T.lv, sets: T.items.length, elapsedSec: elapsedSec, startedAt: fmtClock(T.startedAt), endedAt: fmtClock(endMs) };
+    addSession(T.date, T.lastRec);
     T.phase = 'done'; T.paused = false; T.autoPaused = false;
     releaseAwake();
     if (T.timerId) { clearInterval(T.timerId); T.timerId = null; }
@@ -1842,6 +1977,7 @@
   function resumeFromPause() {
     if (!T.open || !T.paused) return;
     T.endAt = Date.now() + T.remain;
+    if (!T.runSince) T.runSince = Date.now();
     T.paused = false;
     T.autoPaused = false;
     unlockAudio();
@@ -1852,6 +1988,7 @@
   function togglePause() {
     if (!T.open || T.phase === 'done' || T.phase === 'closed') return;
     if (T.paused) { resumeFromPause(); return; }
+    freezeElapsed();
     T.remain = Math.max(0, T.endAt - Date.now());
     T.paused = true;
     T.autoPaused = false;
@@ -1892,7 +2029,12 @@
       timerEl.setAttribute('data-phase', 'done');
       tRun.hidden = true; tDone.hidden = false; tCtl.hidden = true; tDoneCtl.hidden = false;
       var total = ROUTINES[rt].ex.length * LEVELS[lv].sets;
-      tDoneSub.textContent = rt + ' · ' + ROUTINES[rt].name + ' · ' + total + '세트 · 약 ' + routineMin(rt, lv) + '분';
+      var rec = T.lastRec;
+      if (rec) {
+        tDoneSub.innerHTML = rt + ' · ' + ROUTINES[rt].name + ' · ' + total + '세트 · <b class="t-actual">실제 ' + fmtElapsed(rec.elapsedSec) + '</b> <span class="t-range">(' + rec.startedAt + ' ~ ' + rec.endedAt + ')</span>';
+      } else {
+        tDoneSub.textContent = rt + ' · ' + ROUTINES[rt].name + ' · ' + total + '세트 · 약 ' + routineMin(rt, lv) + '분';
+      }
       return;
     }
 
@@ -1944,6 +2086,7 @@
 
     var remMs = T.paused ? T.remain : Math.max(0, T.endAt - Date.now());
     tNum.textContent = Math.max(0, Math.min(999, Math.ceil(remMs / 1000)));
+    updateElapsed();
 
     var doneN = (T.phase === 'rest') ? T.idx + 1 : T.idx;
     if (T.phase === 'cool') doneN = T.items.length;
