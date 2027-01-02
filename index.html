@@ -656,7 +656,7 @@
         <p class="backup-msg" id="backupMsg" role="status"></p>
       </section>
       <p class="gfoot">장비 없이 맨손으로 · 준비·정리까지 20~30분 · 물구나무처럼 머리가 심장보다 낮아지는 자세, 긴 플랭크, 숨 참는 정지 동작은 빼고 만들었어요. 인터넷이 없어도 열려요.</p>
-      <p class="gfoot" id="appVer" style="margin-top:6px">앱 버전 v7 · 오프라인 캐시 최신</p>
+      <p class="gfoot" id="appVer" style="margin-top:6px">앱 버전 v8 · 오프라인 캐시 최신</p>
     </div>
   </section>
 </div>
@@ -723,15 +723,27 @@
 </div>
 
 <script id="exerciseAnimEngine">
-/* ExerciseAnim — 2027 맨손운동 D 루틴 8종 (Canvas 2D, 외부 라이브러리 없음)
+/* ExerciseAnim — 2027 맨손운동 전체 32종 (v8) · Canvas 2D 관절 애니메이션 (외부 라이브러리 없음)
  *
- * [관절 파라미터 위치]  모두 아래 POSE 객체 안의 같은 이름 함수
- *   march_power / shadow_box / step_touch / squat_reach
- *   stand_ntelbow / back_kick / step_jack / side_sway
- *   - armR, armL : [위팔 전방각, 위팔 벌림각, 아래팔 전방각, 아래팔 벌림각] (도, FK)
- *   - footR, footL : [좌우, 높이, 앞뒤] 발목 위치 → 무릎은 2-본 IK로 계산 (발 미끄러짐 방지)
- *   - hip : 골반 [좌우, 높이, 앞뒤] / lean 앞숙임 / bend 옆굽힘(+ = 화면 오른쪽) / twist 몸통 회전
- *   - period : 1주기(초) / yaw : 카메라 방향(도)
+ * v6(클로드 제작) 3D 벡터 골격·테이퍼드 캡슐 마네킹 엔진을 그대로 이어받아
+ * A·B·C·D·R 30종 + 준비(warmup)·정리(cooldown) 2종 = 32종을 모두 그린다.
+ * D · 지방 연소 8종은 v6와 같은 동작·같은 기본값 그대로다.
+ *
+ * [동작 정의 POSE[id]]
+ *   period : 1주기(초) / yaw : 카메라 방향(도)
+ *   pitch  : (선택) 위에서 내려다보는 각도(도) — 바닥 동작용. 없으면 v6 기본 투영 그대로
+ *   zoom, px, py : (선택) 화면 확대 · 이동(월드 단위)
+ *   armFollow : (선택) 팔이 몸통 기울기를 따라가는 비율. 기본 0.4(v6 그대로), 0 = 월드 고정, 1 = 완전 추종
+ *   noShadow : (선택) 바닥 그림자 생략(매트가 있는 바닥 동작)
+ *   props  : (선택) [{x0,x1,y0,y1,z0,z1,c:'mat'|'wall'|'furn'}] 부피 상자(매트·벽·의자·책상)
+ *   f(p)   : 위상 p(0..1) → 관절 파라미터
+ *     - armR/armL : [위팔 전방각, 위팔 벌림각, 아래팔 전방각, 아래팔 벌림각] (도, FK)
+ *     - footR/footL : [좌우, 높이, 앞뒤] 발목 위치 → 무릎 2본 IK
+ *     - poleR/poleL : (선택) 무릎이 향할 방향 벡터 (기본 [side*0.12, 0, 1])
+ *     - toeR/toeL : (선택) 발끝 오프셋 (기본 자동)
+ *     - hip [좌우, 높이, 앞뒤] / lean 앞숙임 / bend 옆굽힘(+ = 화면 오른쪽) / twist 몸통 회전
+ *     - arch 윗등 굽힘(+ = 더 숙임) / head 고개 앞뒤 / headBend·headTwist 고개 옆·비틂
+ *     - waistLean·waistBend 허리 관절 비율(기본 0.5, 바닥 동작은 1) / shrug 어깨 으쓱(월드 y)
  */
 (function () {
   'use strict';
@@ -749,9 +761,28 @@
     var u = (p * 2) % 1, s = p < 0.5 ? -1 : 1, k = pulse(u);
     return { s: s, k: k, r: s < 0 ? k : 0, l: s > 0 ? k : 0 };
   }
+  function ss(t) { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); }
+  /* 한 주기: 0 → 1 (hold 비율만큼 유지) → 0 */
+  function pulseHold(p, hold) {
+    var u = ((p % 1) + 1) % 1, rise = (1 - hold) / 2;
+    if (u < rise) return ss(u / rise);
+    if (u < rise + hold) return 1;
+    return ss((1 - u) / rise);
+  }
+  /* 좌우 교대 + 정점 유지: R(-1) … 중앙 … L(+1) … 중앙 */
+  function altHold(p, hold) {
+    var s = p < 0.5 ? -1 : 1, k = pulseHold((p * 2) % 1, hold);
+    return { s: s, k: k, r: s < 0 ? k : 0, l: s > 0 ? k : 0 };
+  }
+  /* 균등 키프레임 순환 보간 (각 키에서 ease) */
+  function kf(p, arr) {
+    var n = arr.length, x = (((p % 1) + 1) % 1) * n, i = Math.floor(x), t = ss(x - i);
+    return mix(arr[i % n], arr[(i + 1) % n], t);
+  }
 
   /* ---------- 동작 정의 ---------- */
   var POSE = {
+    /* ===== D · 지방 연소 8종 (v6 클로드 원본 그대로) ===== */
     march_power: { period: 0.9, yaw: 55, f: function (p) {
       var a = alt(p), sw = Math.sin(p * TAU);
       return {
@@ -817,6 +848,256 @@
         footR: [-17, ANKLE, 0], footL: [17, ANKLE, 0],
         armR: arm, armL: arm
       };
+    } },
+
+    /* ===== A · 전신 활력 ===== */
+    squat_slow: { period: 4.0, yaw: 62, f: function (p) {
+      var k = pulseHold(p, 0.12), arm = mix([4, 10, 10, 8], [84, 8, 88, 5], k);
+      return {
+        hip: [0, 87 - 32 * k, -13 * k], lean: 3 + 24 * k, head: -14 * k,
+        footR: [-13, ANKLE, 0], footL: [13, ANKLE, 0], armR: arm, armL: arm
+      };
+    } },
+    push_wall: { period: 3.0, yaw: 55, armFollow: 0, props: [
+      { x0: -80, x1: 80, y0: 0, y1: 195, z0: -162, z1: -158, c: 'wall' }
+    ], px: 50, py: 86, zoom: 0.92, f: function (p) {
+      var k = pulseHold(p, 0.1), th = 42 + 8 * k;
+      var arm = mix([-90, 7, -90, 5], [-62, 16, -116, 12], k);
+      return {
+        hip: [0, 5 + 82 * Math.cos(th * D), -82 * Math.sin(th * D)], lean: -th, head: -3 - 10 * k,
+        footR: [-10, ANKLE, 0], footL: [10, ANKLE, 0], armR: arm, armL: arm
+      };
+    } },
+    glute_bridge: { period: 3.2, yaw: 90, pitch: 16, zoom: 1.6, px: 42, py: 16, armFollow: 0, noShadow: true,
+      props: [{ x0: -55, x1: 55, y0: -2, y1: 0.5, z0: -112, z1: 26, c: 'mat' }],
+      f: function (p) {
+        var k = pulseHold(p, 0.14), arm = [90, 12, 90, 10];
+        return {
+          hip: [0, 15 + 31 * k, -18 - 6 * k], lean: -90 - 35 * k, head: 34 * k,
+          waistLean: 1, armR: arm, armL: arm,
+          footR: [-12, 4, -2], footL: [12, 4, -2], poleR: [0, 1, 0], poleL: [0, 1, 0]
+        };
+      } },
+    bird_dog: { period: 3.0, yaw: 68, pitch: 15, zoom: 1.3, px: 4, py: 20, armFollow: 0, noShadow: true,
+      props: [{ x0: -52, x1: 52, y0: -2, y1: 0.5, z0: -118, z1: 96, c: 'mat' }],
+      f: function (p) {
+        var a = altHold(p, 0.14), er = a.r, el = a.l;
+        var supp = [0, 12, 0, 8], reach = [90, 6, 90, 4];
+        return {
+          hip: [0, 57, -22], lean: 84, head: -6, waistLean: 1,
+          armR: mix(supp, reach, er), armL: mix(supp, reach, el),
+          footR: [-11, 9 + 45 * el, -64 - 42 * el], footL: [11, 9 + 45 * er, -64 - 42 * er],
+          poleR: el > 0.01 ? mix([-0.1, 0, 1], [0, -1, 0], el) : [-0.1, 0, 1],
+          poleL: er > 0.01 ? mix([0, 0, 1], [0, -1, 0], er) : [0.1, 0, 1],
+          toeR: [-1, -2, -11], toeL: [1, -2, -11]
+        };
+      } },
+    calf_raise: { period: 2.4, yaw: 55, zoom: 0.98, py: 91, f: function (p) {
+      var k = pulseHold(p, 0.16), arm = [2, 18, 6, 14];
+      return {
+        hip: [0, 87 + 13 * k, 0], lean: 2,
+        footR: [-12, ANKLE + 13 * k, 3 * k], footL: [12, ANKLE + 13 * k, 3 * k],
+        toeR: [-2, -3.2 - 13 * k, 12 - 3 * k], toeL: [2, -3.2 - 13 * k, 12 - 3 * k],
+        armR: arm, armL: arm
+      };
+    } },
+
+    /* ===== B · 하체·코어 ===== */
+    squat_wide: { period: 3.6, yaw: 40, f: function (p) {
+      var k = pulseHold(p, 0.12), arm = mix([4, 12, 10, 8], [80, 8, 86, 5], k);
+      return {
+        hip: [0, 87 - 33 * k, -8 * k], lean: 4 + 20 * k, head: -12 * k,
+        footR: [-24, ANKLE, 0], footL: [24, ANKLE, 0],
+        poleR: [-0.5, 0, 1], poleL: [0.5, 0, 1],
+        toeR: [-12, -2, 10], toeL: [12, -2, 10],
+        armR: arm, armL: arm
+      };
+    } },
+    lunge_rev: { period: 3.4, yaw: 68, f: function (p) {
+      var a = altHold(p, 0.12), hand = [0, 34, 25, -70], arm = mix(hand, [14, 26, 44, -30], a.k);
+      return {
+        hip: [0, 87 - 27 * a.k, -4 * a.k], lean: 3 + 4 * a.k,
+        footR: [-11, ANKLE + 6 * a.r, -34 * a.r - 2 * a.l], footL: [11, ANKLE + 6 * a.l, -34 * a.l - 2 * a.r],
+        toeR: [-1, -2 - 7 * a.r, 12], toeL: [1, -2 - 7 * a.l, 12],
+        armR: arm, armL: arm
+      };
+    } },
+    plank_hold: { period: 3.8, yaw: 82, pitch: 14, zoom: 1.75, px: -74, py: 22, armFollow: 0, noShadow: true,
+      props: [{ x0: -55, x1: 55, y0: -2, y1: 0.5, z0: -18, z1: 162, c: 'mat' }],
+      f: function (p) {
+        var br = Math.sin(p * TAU);
+        return {
+          hip: [0, 20.2 + 0.7 * br, 80.8], lean: 80, head: -8, waistLean: 1,
+          armR: [-40, 10, 90, 8], armL: [-40, 10, 90, 8],
+          footR: [-10, 6, 0], footL: [10, 6, 0],
+          toeR: [-1.5, -4.5, 11], toeL: [1.5, -4.5, 11]
+        };
+      } },
+    dead_bug: { period: 3.4, yaw: 78, pitch: 22, zoom: 1.28, px: 24, py: 18, armFollow: 1, noShadow: true,
+      props: [{ x0: -50, x1: 50, y0: -2, y1: 0.5, z0: -126, z1: 88, c: 'mat' }],
+      f: function (p) {
+        var a = altHold(p, 0.12), er = a.r, el = a.l;
+        var up = [88, 6, 90, 4], over = [172, 8, 176, 5];
+        var bent = [10, 56, 30], out = [11, 9, 70];
+        return {
+          hip: [0, 13, -12], lean: -90, waistLean: 1,
+          armR: mix(up, over, er), armL: mix(up, over, el),
+          footR: mix(bent, out, el), footL: mix(bent, out, er),
+          poleR: [0.1, 0.69, -0.72], poleL: [0.1, 0.69, -0.72]
+        };
+      } },
+    power_walk: { period: 0.78, yaw: 52, f: function (p) {
+      var a = alt(p), sw = Math.sin(p * TAU);
+      return {
+        hip: [-a.s * 2.5 * a.k, 87 + 3 * a.k, 0], lean: 4, twist: 6 * sw,
+        footR: [-11, ANKLE + 44 * a.r, 12 * a.r], footL: [11, ANKLE + 44 * a.l, 12 * a.l],
+        armR: [-38 * sw, 9, 76 - 42 * sw, 5], armL: [38 * sw, 9, 76 + 42 * sw, 5]
+      };
+    } },
+
+    /* ===== C · 상체·자세 ===== */
+    push_incline: { period: 3.0, yaw: 55, armFollow: 0, px: 44, py: 86, zoom: 0.95, props: [
+      { x0: -36, x1: 36, y0: 48, y1: 54, z0: -172, z1: -140, c: 'furn' },
+      { x0: -34, x1: -28, y0: 0, y1: 48, z0: -166, z1: -160, c: 'furn' },
+      { x0: 28, x1: 34, y0: 0, y1: 48, z0: -166, z1: -160, c: 'furn' }
+    ], f: function (p) {
+      var k = pulseHold(p, 0.1), th = 50 + 12 * k;
+      var arm = mix([-45, 8, -45, 6], [-15, 28, -122, 25], k);
+      return {
+        hip: [0, 5 + 82 * Math.cos(th * D), -82 * Math.sin(th * D)], lean: -th, head: -3 - 12 * k,
+        footR: [-10, ANKLE, 0], footL: [10, ANKLE, 0], armR: arm, armL: arm
+      };
+    } },
+    ytw: { period: 4.2, yaw: 22, f: function (p) {
+      var arm = kf(p, [[166, 46, 172, 44], [2, 90, 2, 92], [4, 42, 166, 40]]);
+      return {
+        hip: [0, 86, 0], lean: -2, head: -2,
+        footR: [-12, ANKLE, 0], footL: [12, ANKLE, 0], armR: arm, armL: arm
+      };
+    } },
+    wall_wy: { period: 3.2, yaw: 30, props: [
+      { x0: -60, x1: 60, y0: 0, y1: 185, z0: -30, z1: -26, c: 'wall' }
+    ], f: function (p) {
+      var arm = kf(p, [[-6, 62, 168, 22], [160, 40, 168, 44]]);
+      return {
+        hip: [0, 86, 2], lean: -2, head: -2,
+        footR: [-12, ANKLE, 0], footL: [12, ANKLE, 0], armR: arm, armL: arm
+      };
+    } },
+    scap_squeeze: { period: 3.6, yaw: 52, f: function (p) {
+      var k = pulseHold(p, 0.28), arm = mix([4, 14, 8, 12], [-20, 18, -18, 16], k);
+      return {
+        hip: [0, 87, 0], lean: 3 - 7 * k, head: 3 * k,
+        footR: [-12, ANKLE, 0], footL: [12, ANKLE, 0], armR: arm, armL: arm
+      };
+    } },
+    chest_open: { period: 3.6, yaw: 30, zoom: 1.3, px: -10, py: 64, props: [
+      { x0: -22, x1: 22, y0: 38, y1: 44, z0: -22, z1: 22, c: 'furn' },
+      { x0: -22, x1: 22, y0: 44, y1: 90, z0: -27, z1: -21, c: 'furn' },
+      { x0: -22, x1: -17, y0: 0, y1: 38, z0: -20, z1: 18, c: 'furn' },
+      { x0: 17, x1: 22, y0: 0, y1: 38, z0: -20, z1: 18, c: 'furn' }
+    ], f: function (p) {
+      var k = pulseHold(p, 0.2);
+      var upper = mix([42, 55, 0, 0], [8, 84, 0, 0], k);
+      var fore = mix([-150, -62, 0, 0], [-160, -48, 0, 0], k);
+      return {
+        hip: [0, 53, -2], lean: 2 - 7 * k, head: -5 * k,
+        footR: [-11, ANKLE, 40], footL: [11, ANKLE, 40],
+        armR: [upper[0], upper[1], fore[0], fore[1]], armL: [upper[0], upper[1], fore[0], fore[1]]
+      };
+    } },
+    arm_circle: { period: 2.4, yaw: 28, f: function (p) {
+      var t = p * TAU, f = 17 * Math.cos(t), a = 90 + 12 * Math.sin(t);
+      var arm = [f, a, f * 0.8, a + 2 * Math.sin(t)];
+      return {
+        hip: [0, 87, 0], lean: 1, head: -1,
+        footR: [-12, ANKLE, 0], footL: [12, ANKLE, 0], armR: arm, armL: arm
+      };
+    } },
+    side_plank: { period: 3.8, yaw: -78, pitch: 12, zoom: 1.1, px: 0, py: 38, armFollow: 0, noShadow: true,
+      props: [{ x0: -45, x1: 45, y0: -2, y1: 0.5, z0: -95, z1: 82, c: 'mat' }],
+      f: function (p) {
+        var br = Math.sin(p * TAU);
+        return {
+          hip: [0, 50 + 0.6 * br, -10], lean: 82, bend: -90, waistLean: 1, waistBend: 1,
+          armR: [30, 4, 90, 4], armL: [178, 4, 178, 3],
+          footR: [-10, 8, -70], footL: [11, 13, -68],
+          poleR: [0, -1, 0.15], poleL: [0, -1, 0.2]
+        };
+      } },
+
+    /* ===== R · 회복 스트레칭 ===== */
+    neck_shoulder: { period: 4.2, yaw: 6, zoom: 1.06, py: 96, f: function (p) {
+      var a = altHold(p, 0.15), arm = [4, 10, 8, 8];
+      return {
+        hip: [a.s * 1.5 * a.k, 87, 0], bend: a.s * 3 * a.k, headBend: a.s * 30 * a.k,
+        footR: [-11, ANKLE, 0], footL: [11, ANKLE, 0], armR: arm, armL: arm
+      };
+    } },
+    cat_cow: { period: 4.2, yaw: 68, pitch: 15, zoom: 1.4, px: 6, py: 20, armFollow: 0, noShadow: true,
+      props: [{ x0: -52, x1: 52, y0: -2, y1: 0.5, z0: -72, z1: 78, c: 'mat' }],
+      f: function (p) {
+        var cow = (Math.cos(p * TAU) + 1) / 2;
+        var lean = 76 + 18 * (1 - cow), arch = 14 * (1 - cow);
+        var hipY = 62.5 - 20 * Math.cos(lean * D) - 30 * Math.cos((lean + arch) * D);
+        return {
+          hip: [0, hipY, -22], lean: lean, arch: arch, head: -28 * cow + 26 * (1 - cow), waistLean: 1,
+          armR: [0, 12, 0, 8], armL: [0, 12, 0, 8],
+          footR: [-11, 9, -64], footL: [11, 9, -64], toeR: [-1, -2, -11], toeL: [1, -2, -11]
+        };
+      } },
+    thoracic_rot: { period: 4.0, yaw: 50, pitch: 15, zoom: 1.35, px: 4, py: 20, armFollow: 0, noShadow: true,
+      props: [{ x0: -52, x1: 52, y0: -2, y1: 0.5, z0: -72, z1: 78, c: 'mat' }],
+      f: function (p) {
+        var a = altHold(p, 0.14), er = a.r, el = a.l;
+        var bend = -a.s * 26 * a.k;
+        var hipY = 62.5 + 18 * Math.sin(bend * D) * 0 - 50 * Math.cos(84 * D);
+        hipY += 18 * Math.sin(bend * D) * (bend > 0 ? 1 : 1) * (bend >= 0 ? 1 : 1) * 0;
+        var comp = 18 * Math.abs(Math.sin(bend * D));
+        var handUp = [40, 6, 171, -18], handOpen = [158, 37, 40, -55];
+        var active = mix(handUp, handOpen, a.k);
+        return {
+          hip: [0, hipY + comp, -22], lean: 84, bend: bend, waistLean: 1, bendUse: 1, head: -4,
+          armR: er > 0 ? active : [0, 12, 0, 8], armL: el > 0 ? active : [0, 12, 0, 8],
+          footR: [-11, 9, -64], footL: [11, 9, -64], toeR: [-1, -2, -11], toeL: [1, -2, -11]
+        };
+      } },
+    hip_flex: { period: 4.0, yaw: 70, pitch: 12, zoom: 1.3, px: 28, py: 64, noShadow: true,
+      props: [{ x0: -55, x1: 55, y0: -2, y1: 0.5, z0: -105, z1: 58, c: 'mat' }],
+      f: function (p) {
+        var k = pulseHold(p, 0.25), arm = [4, 10, 8, 8];
+        return {
+          hip: [0, 40, -6 + 8 * k], lean: 6 - 2 * k, head: -3,
+          footR: [-11, 8, -80], poleR: [-0.12, 0, 1], toeR: [-1, -2, -11],
+          footL: [12, ANKLE, 26], armR: arm, armL: arm
+        };
+      } },
+    walk_easy: { period: 1.9, yaw: 32, f: function (p) {
+      var a = alt(p), sw = Math.sin(p * TAU);
+      return {
+        hip: [-a.s * 1.5 * a.k, 86 + 1.5 * a.k, 0], lean: 3, twist: 4 * sw,
+        footR: [-11, ANKLE + 24 * a.r, 8 * a.r], footL: [11, ANKLE + 24 * a.l, 8 * a.l],
+        armR: [-18 * sw, 10, 30 - 22 * sw, 8], armL: [18 * sw, 10, 30 + 22 * sw, 8]
+      };
+    } },
+
+    /* ===== 준비 운동 · 정리 운동 ===== */
+    warmup: { period: 1.9, yaw: 28, f: function (p) {
+      var a = alt(p), t = p * TAU;
+      var arm = [12 + 26 * Math.cos(t), 24 + 22 * Math.sin(t), 20 + 14 * Math.cos(t - 0.5), 18 + 14 * Math.sin(t - 0.5)];
+      return {
+        hip: [-a.s * 1.5 * a.k, 86.5 + 2 * a.k, 0], lean: 3,
+        footR: [-11, ANKLE + 26 * a.r, 8 * a.r], footL: [11, ANKLE + 26 * a.l, 8 * a.l],
+        armR: arm, armL: arm
+      };
+    } },
+    cooldown: { period: 2.4, yaw: 30, f: function (p) {
+      var a = alt(p), t = p * TAU;
+      return {
+        hip: [-a.s * 1.5 * a.k, 86.5 + 1.2 * a.k, 0], lean: 2, bend: 3 * Math.sin(t), head: -2,
+        footR: [-11, ANKLE + 16 * a.r, 6 * a.r], footL: [11, ANKLE + 16 * a.l, 6 * a.l],
+        armR: [-12 * Math.sin(t), 14, 22 - 14 * Math.sin(t), 12], armL: [12 * Math.sin(t), 14, 22 + 14 * Math.sin(t), 12]
+      };
     } }
   };
   var POSES = Object.keys(POSE);
@@ -838,31 +1119,40 @@
     f *= D; a *= D;
     return [side * Math.sin(a), -Math.cos(a) * Math.cos(f), Math.cos(a) * Math.sin(f)];
   }
-  function legIK(h, target, side) {
+  function legIK(h, target, side, pole) {
     var v = add(target, h, -1), d = Math.min(len(v), THIGH + SHIN - 0.01), u = norm(v);
     var a = (THIGH * THIGH - SHIN * SHIN + d * d) / (2 * d);
     var r = Math.sqrt(Math.max(0, THIGH * THIGH - a * a));
-    var pole = [side * 0.12, 0, 1], dot = pole[0] * u[0] + pole[1] * u[1] + pole[2] * u[2];
-    var n = norm(add(pole, u, -dot));
+    var p = pole || [side * 0.12, 0, 1];
+    var dot = p[0] * u[0] + p[1] * u[1] + p[2] * u[2];
+    var n = norm(add(p, u, -dot));
     return { knee: add(add(h, u, a), n, r), ankle: add(h, u, d) };
   }
-  function skeleton(q, breath) {
-    var lean = q.lean || 0, bend = q.bend || 0, twist = q.twist || 0;
+  function skeleton(q, breath, pose) {
+    var lean = q.lean || 0, bend = q.bend || 0, twist = q.twist || 0, arch = q.arch || 0;
+    var wl = q.waistLean === undefined ? 0.5 : q.waistLean;
+    var wb = q.waistBend === undefined ? 0.5 : q.waistBend;
     var hip = [q.hip[0], q.hip[1] + breath * 0.35, q.hip[2]];
     var J = { hip: hip };
-    J.waist = add(hip, rot([0, 20, 0], lean * 0.5, bend * 0.5, twist * 0.3));
-    J.chest = add(J.waist, rot([0, SPINE - 20, 0], lean, bend, twist));
-    J.neck = add(J.chest, rot([0, 7.5 + breath * 0.5, 0], lean, bend, twist));
-    J.head = add(J.neck, rot([0, 13, 0], lean + (q.head || 0), bend * 0.8, twist * 0.5));
+    J.waist = add(hip, rot([0, 20, 0], lean * wl, bend * wb, twist * 0.3));
+    J.chest = add(J.waist, rot([0, SPINE - 20, 0], lean + arch, bend, twist));
+    J.neck = add(J.chest, rot([0, 7.5 + breath * 0.5, 0], lean + arch, bend, twist));
+    J.head = add(J.neck, rot([0, 13, 0], lean + arch + (q.head || 0), bend * 0.8 + (q.headBend || 0), twist * 0.5 + (q.headTwist || 0)));
+    var af = pose.armFollow;
     [-1, 1].forEach(function (s) {
       var k = s < 0 ? 'R' : 'L', arm = q['arm' + k];
       var h = add(hip, rot([s * 9.5, -1, 0], 0, bend * 0.1, twist * 0.2));
-      var leg = legIK(h, q['foot' + k], s);
-      var sh = add(J.chest, rot([s * (18 + breath * 0.4), 0, 0], lean, bend, twist));
-      var el = add(sh, rot(dir(arm[0], arm[1], s), lean * 0.4, bend, twist), UPPER);
-      var wd = rot(dir(arm[2], arm[3], s), lean * 0.4, bend, twist);
+      var leg = legIK(h, q['foot' + k], s, q['pole' + k] || pose['pole' + k]);
+      var sh = add(J.chest, rot([s * (18 + breath * 0.4), (q.shrug || 0), 0], lean + arch, bend, twist));
+      var al, ab, at;
+      if (af === undefined) { al = lean * 0.4; ab = bend; at = twist; }
+      else if (af === 0) { al = 0; ab = 0; at = 0; }
+      else { al = (lean + arch) * af; ab = bend; at = twist; }
+      var el = add(sh, rot(dir(arm[0], arm[1], s), al, ab, at), UPPER);
+      var wd = rot(dir(arm[2], arm[3], s), al, ab, at);
       J['hip' + k] = h; J['knee' + k] = leg.knee; J['ankle' + k] = leg.ankle;
-      J['toe' + k] = add(leg.ankle, [s * 2, -2 - Math.min(5, (leg.ankle[1] - ANKLE) * 0.15), 12]);
+      var toe = q['toe' + k];
+      J['toe' + k] = toe ? add(leg.ankle, toe) : add(leg.ankle, [s * 2, -2 - Math.min(5, (leg.ankle[1] - ANKLE) * 0.15), 12]);
       J['sh' + k] = sh; J['el' + k] = el; J['wr' + k] = add(el, wd, FORE); J['hand' + k] = add(el, wd, FORE + 5);
     });
     return J;
@@ -870,8 +1160,18 @@
 
   /* ---------- 색 ---------- */
   var THEME = {
-    light: { body: [58, 104, 214], skin: [236, 170, 128], pants: [44, 58, 104], shoe: [240, 104, 66], fade: [222, 228, 240], shadow: '30,40,70' },
-    dark: { body: [96, 146, 255], skin: [240, 182, 142], pants: [110, 128, 190], shoe: [255, 128, 88], fade: [46, 52, 72], shadow: '0,0,0' }
+    light: {
+      body: [58, 104, 214], skin: [236, 170, 128], pants: [44, 58, 104], shoe: [240, 104, 66], fade: [222, 228, 240], shadow: '30,40,70',
+      mat: { top: '#D5DDEB', side: '#C3CDE0', edge: 'rgba(120,140,180,0.45)' },
+      wall: { top: '#DFE6F0', side: '#D0D9E8', edge: 'rgba(120,140,180,0.5)' },
+      furn: { top: '#E1DED7', side: '#CDC8BE', edge: 'rgba(130,125,115,0.45)' }
+    },
+    dark: {
+      body: [96, 146, 255], skin: [240, 182, 142], pants: [110, 128, 190], shoe: [255, 128, 88], fade: [46, 52, 72], shadow: '0,0,0',
+      mat: { top: '#2E3645', side: '#283040', edge: 'rgba(120,150,200,0.42)' },
+      wall: { top: '#2B323F', side: '#252B37', edge: 'rgba(120,150,200,0.46)' },
+      furn: { top: '#363B46', side: '#2C303A', edge: 'rgba(140,160,200,0.42)' }
+    }
   };
   function rgb(c, to, t) { return 'rgb(' + c.map(function (v, i) { return Math.round(lerp(v, to[i], t)); }).join(',') + ')'; }
 
@@ -931,30 +1231,76 @@
     hull.forEach(function (p, i) { if (i) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); });
     g.closePath();
   }
+  /* 부피 상자(매트·벽·의자·책상)의 보이는 면들 — 깊이 정렬용 조각으로 반환 */
+  function boxFaces(b, proj, pal, out) {
+    var x0 = b.x0, x1 = b.x1, y0 = b.y0, y1 = b.y1, z0 = b.z0, z1 = b.z1;
+    function quad(pts, tone) {
+      var pp = pts.map(proj), d = 0;
+      pp.forEach(function (p) { d += p.d; }); d /= 4;
+      out.push({ d: d, fn: function (g) {
+        g.beginPath();
+        pp.forEach(function (p, i) { if (i) g.lineTo(p.x, p.y); else g.moveTo(p.x, p.y); });
+        g.closePath();
+        g.fillStyle = tone === 'top' ? pal.top : pal.side;
+        g.fill();
+        g.strokeStyle = pal.edge; g.lineWidth = 1; g.lineJoin = 'round'; g.stroke();
+      } });
+    }
+    quad([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], 'top');
+    quad([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], 'side');
+    quad([[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]], 'side');
+    quad([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], 'side');
+    quad([[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]], 'side');
+  }
 
   function render(g, W, H, id, phase, clock, th) {
     var pose = POSE[id], breath = Math.sin(clock * TAU / 3.2);
-    var J = skeleton(pose.f(phase), breath);
-    var cy = Math.cos(pose.yaw * D), sy = Math.sin(pose.yaw * D);
-    var S = Math.min(W / 150, H / 204), cx = W / 2, ground = H / 2 + 94 * S;
+    var q = pose.f(phase);
+    var J = skeleton(q, breath, pose);
+    var yaw = pose.yaw * D, cy = Math.cos(yaw), sy = Math.sin(yaw);
+    var pitched = pose.pitch !== undefined;
+    var cp = pitched ? Math.cos(pose.pitch * D) : 1, sp = pitched ? Math.sin(pose.pitch * D) : 0;
+    var S = Math.min(W / 150, H / 204) * (pose.zoom || 1);
+    var cx = W / 2 + (pose.px || 0) * S, cy0 = H / 2 + (pose.py === undefined ? 94 : pose.py) * S;
     function proj(v) {
-      var depth = -v[0] * sy + v[2] * cy;
-      return { x: cx + (v[0] * cy + v[2] * sy) * S, y: ground - (v[1] - depth * 0.08) * S, d: depth };
+      var z1 = -v[0] * sy + v[2] * cy, x1 = v[0] * cy + v[2] * sy;
+      if (!pitched) return { x: cx + x1 * S, y: cy0 - (v[1] - z1 * 0.08) * S, d: z1 };
+      return { x: cx + x1 * S, y: cy0 - (v[1] * cp - z1 * sp) * S, d: z1 * cp + v[1] * sp };
     }
     var P = {};
     Object.keys(J).forEach(function (k) { P[k] = proj(J[k]); });
     g.clearRect(0, 0, W, H);
 
-    /* 바닥 그림자: 골반 위치를 따라 이동, 발 간격·높이에 따라 크기 변화 */
-    var f = proj([(J.hip[0] * 2 + J.ankleR[0] + J.ankleL[0]) / 4, 0, (J.hip[2] * 2 + J.ankleR[2] + J.ankleL[2]) / 4]);
-    var rx = (27 + Math.abs(P.ankleR.x - P.ankleL.x) / S * 0.4 + (87 - J.hip[1]) * 0.25) * S;
-    g.save(); g.translate(f.x, f.y + 2 * S); g.scale(1, 0.2);
-    var sg = g.createRadialGradient(0, 0, 0, 0, 0, rx);
-    sg.addColorStop(0, 'rgba(' + th.shadow + ',0.36)'); sg.addColorStop(1, 'rgba(' + th.shadow + ',0)');
-    g.fillStyle = sg; g.beginPath(); g.arc(0, 0, rx, 0, TAU); g.fill(); g.restore();
-
     var parts = [];
     function part(depth, fn) { parts.push({ d: depth, fn: fn }); }
+
+    /* props: 바닥(매트)은 항상 먼저, 나머지 상자는 깊이 정렬 */
+    if (pose.props) pose.props.forEach(function (b) {
+      var pal = th[b.c || 'furn'];
+      if (b.c === 'mat') {
+        g.beginPath();
+        [[b.x0, b.y1, b.z0], [b.x1, b.y1, b.z0], [b.x1, b.y1, b.z1], [b.x0, b.y1, b.z1]].forEach(function (v, i) {
+          var p = proj(v); if (i) g.lineTo(p.x, p.y); else g.moveTo(p.x, p.y);
+        });
+        g.closePath(); g.fillStyle = pal.top; g.fill();
+        g.strokeStyle = pal.edge; g.lineWidth = 1.2; g.lineJoin = 'round'; g.stroke();
+        /* 매트 앞쪽 두께 라인 */
+        var fa = proj([b.x0, b.y1, b.z1]), fb = proj([b.x1, b.y1, b.z1]), fc = proj([b.x0, b.y0, b.z1]), fd = proj([b.x1, b.y0, b.z1]);
+        g.beginPath(); g.moveTo(fa.x, fa.y); g.lineTo(fc.x, fc.y); g.lineTo(fd.x, fd.y); g.lineTo(fb.x, fb.y); g.closePath();
+        g.fillStyle = pal.side; g.fill();
+      } else boxFaces(b, proj, pal, parts);
+    });
+
+    /* 바닥 그림자: 골반 위치를 따라 이동, 발 간격·높이에 따라 크기 변화 */
+    if (!pose.noShadow) {
+      var f = proj([(J.hip[0] * 2 + J.ankleR[0] + J.ankleL[0]) / 4, 0, (J.hip[2] * 2 + J.ankleR[2] + J.ankleL[2]) / 4]);
+      var rx = (27 + Math.abs(P.ankleR.x - P.ankleL.x) / S * 0.4 + Math.max(0, 87 - J.hip[1]) * 0.25) * S;
+      g.save(); g.translate(f.x, f.y + 2 * S); g.scale(1, 0.2);
+      var sg = g.createRadialGradient(0, 0, 0, 0, 0, rx);
+      sg.addColorStop(0, 'rgba(' + th.shadow + ',0.36)'); sg.addColorStop(1, 'rgba(' + th.shadow + ',0)');
+      g.fillStyle = sg; g.beginPath(); g.arc(0, 0, rx, 0, TAU); g.fill(); g.restore();
+    }
+
     ['R', 'L'].forEach(function (k) {
       var far = k === 'L', z = (far ? 0.92 : 1) * S, bias = far ? -3 : 3;
       var hp = P['hip' + k], kn = P['knee' + k], an = P['ankle' + k], toe = P['toe' + k];
@@ -990,7 +1336,7 @@
       g.fillStyle = shade(g, chin, top, 11 * S, th.pants, th, false); g.fill();
     });
     parts.sort(function (a, b) { return a.d - b.d; });
-    parts.forEach(function (x) { x.fn(); });
+    parts.forEach(function (x) { x.fn(g); });
   }
 
   /* ---------- 제어 ---------- */
@@ -1008,7 +1354,8 @@
     var themeOpt = opts.theme || 'auto', playing = opts.playing !== false;
     var rate = typeof opts.rate === 'number' ? Math.max(0, opts.rate) : 1;
     var dark = media('(prefers-color-scheme: dark)'), calm = media('(prefers-reduced-motion: reduce)');
-    var phase = 0, clock = 0, last = 0, raf = 0, dead = false, W = 0, H = 0, dpr = 1, ro = null;
+    var phase = typeof opts.phase === 'number' ? opts.phase : 0, clock = phase * POSE[id].period;
+    var last = 0, raf = 0, dead = false, W = 0, H = 0, dpr = 1, ro = null, io = null, visible = true;
 
     function still() { return !!opts.reducedMotion || !!(calm && calm.matches); }
     function draw() {
@@ -1017,9 +1364,10 @@
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       render(g, W, H, id, still() ? 0 : phase, still() ? 0 : clock, THEME[t] || THEME.light);
     }
+    function active() { return !dead && playing && visible && !still(); }
     function frame(now) {
       raf = 0;
-      if (dead || !playing || still()) return;
+      if (!active()) return;
       var dt = last ? Math.max(0, now - last) / 1000 : 0;
       last = now;
       clock += dt; phase = (phase + dt * rate / POSE[id].period) % 1;
@@ -1028,7 +1376,7 @@
     }
     function sync() {
       if (dead) return;
-      if (playing && !still()) {
+      if (active()) {
         if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
       } else if (raf) { cancelAnimationFrame(raf); raf = 0; }
       draw();
@@ -1049,17 +1397,29 @@
     if (window.ResizeObserver) { ro = new ResizeObserver(resize); ro.observe(canvas); }
     window.addEventListener('resize', resize);
     watch(dark, draw, true); watch(calm, sync, true);
+    /* 화면 밖(닫힌 펼침 카드·스크롤 밖 목록) 캔버스는 그리지 않는다 */
+    if (opts.lazy !== false && window.IntersectionObserver && typeof IntersectionObserver === 'function') {
+      try {
+        io = new IntersectionObserver(function (ents) {
+          ents.forEach(function (e) { visible = !!e.isIntersecting; });
+          sync();
+        }, { rootMargin: '80px' });
+        io.observe(canvas);
+      } catch (e) { io = null; }
+    }
     resize(); sync();
 
     return {
-      setPose: function (next) { if (!dead && POSE[next]) { id = next; phase = 0; resize(); draw(); } },
+      setPose: function (next) { if (!dead && POSE[next]) { id = next; phase = 0; clock = 0; resize(); draw(); } },
       setPlaying: function (v) { playing = !!v; sync(); },
       setRate: function (v) { v = Number(v); if (isFinite(v) && v >= 0) rate = v; },
+      setPhase: function (v) { v = Number(v); if (!isFinite(v)) return; phase = ((v % 1) + 1) % 1; clock = phase * POSE[id].period; draw(); },
       destroy: function () {
         dead = true;
         if (raf) cancelAnimationFrame(raf);
         raf = 0;
         if (ro) ro.disconnect();
+        if (io) io.disconnect();
         window.removeEventListener('resize', resize);
         watch(dark, draw, false); watch(calm, sync, false);
       }
@@ -1556,7 +1916,7 @@
     return '<svg class="pose pose-anim ' + cls + '" viewBox="0 0 240 160" ' + a11y + ' data-frames="' + tpl.getAttribute('data-frames') + '" style="--dur:' + dur.toFixed(2) + 's">' +
       '<g fill="none" stroke-linecap="round" stroke-linejoin="round">' + src.innerHTML + '</g></svg>';
   }
-  var V6_POSES = { march_power: 1, shadow_box: 1, step_touch: 1, squat_reach: 1, stand_ntelbow: 1, back_kick: 1, step_jack: 1, side_sway: 1 };
+  var V6_POSES = { march_power: 1, shadow_box: 1, step_touch: 1, squat_reach: 1, stand_ntelbow: 1, back_kick: 1, step_jack: 1, side_sway: 1, squat_slow: 1, push_wall: 1, glute_bridge: 1, bird_dog: 1, calf_raise: 1, squat_wide: 1, lunge_rev: 1, plank_hold: 1, dead_bug: 1, power_walk: 1, push_incline: 1, ytw: 1, wall_wy: 1, scap_squeeze: 1, chest_open: 1, arm_circle: 1, side_plank: 1, neck_shoulder: 1, cat_cow: 1, thoracic_rot: 1, hip_flex: 1, walk_easy: 1, warmup: 1, cooldown: 1 };
   var v6ListCtrls = [], v6TimerCtrl = null;
   function v6CanvasHTML(cls, id, name) {
     return '<canvas class="pose ' + cls + ' pose-canvas" width="480" height="320" data-pose="' + id + '" role="img" aria-label="' + name + ' 동작 그림"></canvas>';
