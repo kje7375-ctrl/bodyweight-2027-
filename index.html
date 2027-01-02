@@ -384,6 +384,12 @@
   .pose-badge { position: absolute; right: 8px; bottom: 8px; height: 28px; padding: 0 11px; border-radius: 999px; background: rgb(255 255 255 / .88); color: #111214; font-size: 11.5px; font-weight: 700; line-height: 1; display: inline-flex; align-items: center; gap: 4px; box-shadow: 0 2px 8px rgb(0 0 0 / .14); }
   .pose-badge:active { transform: scale(.96); }
   @media (prefers-color-scheme: dark) { .pose-badge { background: rgb(20 22 26 / .84); color: #F4F5F7; } }
+  /* ---------- v6: D 지방 연소 8종 Canvas 2D 관절 애니메이션 ---------- */
+  canvas.pose-canvas { display: block; background: var(--pose-bg); touch-action: manipulation; }
+  .pose-canvas.is-paused { opacity: 1; }
+  .pose-stage .pose-canvas.pose-big { width: 100%; max-width: none; margin: 0; }
+  .t-pose-wrap .pose-canvas.pose-timer { margin: 14px auto 0; }
+
   @media (prefers-reduced-motion: reduce) {
     .pose-anim .pf { animation: none !important; }
     .pose-anim .pf.pa { opacity: 1; }
@@ -621,7 +627,7 @@
         <p class="backup-msg" id="backupMsg" role="status"></p>
       </section>
       <p class="gfoot">장비 없이 맨손으로 · 준비·정리까지 20~30분 · 물구나무처럼 머리가 심장보다 낮아지는 자세, 긴 플랭크, 숨 참는 정지 동작은 빼고 만들었어요. 인터넷이 없어도 열려요.</p>
-      <p class="gfoot" id="appVer" style="margin-top:6px">앱 버전 v5 · 오프라인 캐시 최신</p>
+      <p class="gfoot" id="appVer" style="margin-top:6px">앱 버전 v6 · 오프라인 캐시 최신</p>
     </div>
   </section>
 </div>
@@ -686,6 +692,354 @@
   </div>
 </div>
 
+<script id="exerciseAnimEngine">
+/* ExerciseAnim — 2027 맨손운동 D 루틴 8종 (Canvas 2D, 외부 라이브러리 없음)
+ *
+ * [관절 파라미터 위치]  모두 아래 POSE 객체 안의 같은 이름 함수
+ *   march_power / shadow_box / step_touch / squat_reach
+ *   stand_ntelbow / back_kick / step_jack / side_sway
+ *   - armR, armL : [위팔 전방각, 위팔 벌림각, 아래팔 전방각, 아래팔 벌림각] (도, FK)
+ *   - footR, footL : [좌우, 높이, 앞뒤] 발목 위치 → 무릎은 2-본 IK로 계산 (발 미끄러짐 방지)
+ *   - hip : 골반 [좌우, 높이, 앞뒤] / lean 앞숙임 / bend 옆굽힘(+ = 화면 오른쪽) / twist 몸통 회전
+ *   - period : 1주기(초) / yaw : 카메라 방향(도)
+ */
+(function () {
+  'use strict';
+  var PI = Math.PI, TAU = PI * 2, D = PI / 180;
+  var ANKLE = 5, THIGH = 44, SHIN = 42, UPPER = 30, FORE = 28, SPINE = 50;
+
+  /* ---------- 보간 ---------- */
+  function ease(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function mix(a, b, t) { return a.map(function (v, i) { return lerp(v, b[i], t); }); }
+  /* 0→1→0 (양 끝 속도 0) */
+  function pulse(u) { return ease(u < 0.5 ? u * 2 : 2 - u * 2); }
+  /* 좌우 교대: 앞 반주기는 R(-1), 뒤 반주기는 L(+1) */
+  function alt(p) {
+    var u = (p * 2) % 1, s = p < 0.5 ? -1 : 1, k = pulse(u);
+    return { s: s, k: k, r: s < 0 ? k : 0, l: s > 0 ? k : 0 };
+  }
+
+  /* ---------- 동작 정의 ---------- */
+  var POSE = {
+    march_power: { period: 0.9, yaw: 55, f: function (p) {
+      var a = alt(p), sw = Math.sin(p * TAU);
+      return {
+        hip: [-a.s * 2 * a.k, 87 + 2.5 * a.k, 0], lean: 3, twist: 5 * sw,
+        footR: [-11, ANKLE + 34 * a.r, 10 * a.r], footL: [11, ANKLE + 34 * a.l, 10 * a.l],
+        armR: [-34 * sw, 9, 78 - 40 * sw, 5], armL: [34 * sw, 9, 78 + 40 * sw, 5]
+      };
+    } },
+    shadow_box: { period: 0.8, yaw: 45, f: function (p) {
+      var a = alt(p), guard = [42, 14, 165, -24], punch = [86, -4, 91, -13];
+      return {
+        hip: [-a.s * 2.5 * a.k, 82 - 1.5 * a.k, 0], lean: 8, twist: (a.l - a.r) * -18,
+        footR: [-19, ANKLE, -7], footL: [19, ANKLE, 9],
+        armR: mix(guard, punch, a.r), armL: mix(guard, punch, a.l)
+      };
+    } },
+    step_touch: { period: 1.3, yaw: 14, f: function (p) {
+      var a = alt(p), rest = [6, 14, 24, 10], out = [8, 88, 14, 94];
+      return {
+        hip: [-a.s * 4 * a.k, 82 - 2 * a.k, 0], lean: 5, bend: -a.s * 2 * a.k,
+        footR: [-12 - 28 * a.r, ANKLE + 5 * Math.sin(PI * a.r), 2 * a.r],
+        footL: [12 + 28 * a.l, ANKLE + 5 * Math.sin(PI * a.l), 2 * a.l],
+        armR: mix(rest, out, a.l), armL: mix(rest, out, a.r)
+      };
+    } },
+    squat_reach: { period: 1.8, yaw: 65, f: function (p) {
+      var k = pulse(p), arm = mix([4, 9, 14, 7], [91, 3, 92, 1], k);
+      return {
+        hip: [0, 87 - 15 * k, -12 * k], lean: 2 + 22 * k, head: -12 * k,
+        footR: [-18, ANKLE, 0], footL: [18, ANKLE, 0], armR: arm, armL: arm
+      };
+    } },
+    stand_ntelbow: { period: 1.0, yaw: 32, f: function (p) {
+      var a = alt(p), up = [65, 72, 172, -30], cross = [48, -14, 148, -34];
+      return {
+        hip: [-a.s * 4 * a.k, 87, 0], lean: 3 + 22 * a.k, twist: a.s * 24 * a.k, bend: a.s * 5 * a.k,
+        footR: [-12 + 5 * a.r, ANKLE + 49 * a.r, 15 * a.r],
+        footL: [12 - 5 * a.l, ANKLE + 49 * a.l, 15 * a.l],
+        armR: mix(up, cross, a.l), armL: mix(up, cross, a.r)
+      };
+    } },
+    back_kick: { period: 1.1, yaw: 75, f: function (p) {
+      var a = alt(p), rest = [6, 10, 55, 6], fwd = [48, 8, 112, 2];
+      return {
+        hip: [-a.s * 3 * a.k, 86 + 1.5 * a.k, 0], lean: 5,
+        footR: [-11, ANKLE + 40 * a.r, -36 * a.r], footL: [11, ANKLE + 40 * a.l, -36 * a.l],
+        armR: mix(rest, fwd, a.k), armL: mix(rest, fwd, a.k)
+      };
+    } },
+    step_jack: { period: 1.5, yaw: 10, f: function (p) {
+      var a = alt(p), arm = mix([3, 10, 8, 8], [6, 132, 6, 140], a.k);
+      return {
+        hip: [a.s * 4 * a.k, 84 - 3 * a.k, 0], lean: 3,
+        footR: [-11 - 31 * a.r, ANKLE + 6 * Math.sin(PI * a.r), 0],
+        footL: [11 + 31 * a.l, ANKLE + 6 * Math.sin(PI * a.l), 0],
+        armR: arm, armL: arm
+      };
+    } },
+    side_sway: { period: 2.2, yaw: 8, f: function (p) {
+      var a = alt(p), arm = [0, 132, 212, -76];
+      return {
+        hip: [-a.s * 2 * a.k, 87, 0], bend: a.s * 25 * a.k,
+        footR: [-17, ANKLE, 0], footL: [17, ANKLE, 0],
+        armR: arm, armL: arm
+      };
+    } }
+  };
+  var POSES = Object.keys(POSE);
+
+  /* ---------- 3D 벡터 / 골격 ---------- */
+  function add(a, b, k) { k = k === undefined ? 1 : k; return [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k]; }
+  function len(a) { return Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]); }
+  function norm(a) { var l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }
+  /* 몸통 좌표계 회전: 앞숙임 → 옆굽힘 → 비틀기 */
+  function rot(v, lean, bend, twist) {
+    var x = v[0], y = v[1], z = v[2], c, s, t;
+    c = Math.cos(lean * D); s = Math.sin(lean * D); t = y * c - z * s; z = y * s + z * c; y = t;
+    c = Math.cos(bend * D); s = Math.sin(bend * D); t = x * c + y * s; y = -x * s + y * c; x = t;
+    c = Math.cos(twist * D); s = Math.sin(twist * D); t = x * c + z * s; z = -x * s + z * c; x = t;
+    return [x, y, z];
+  }
+  /* 아래(0,-1,0)를 기준으로 전방각 f, 벌림각 a */
+  function dir(f, a, side) {
+    f *= D; a *= D;
+    return [side * Math.sin(a), -Math.cos(a) * Math.cos(f), Math.cos(a) * Math.sin(f)];
+  }
+  function legIK(h, target, side) {
+    var v = add(target, h, -1), d = Math.min(len(v), THIGH + SHIN - 0.01), u = norm(v);
+    var a = (THIGH * THIGH - SHIN * SHIN + d * d) / (2 * d);
+    var r = Math.sqrt(Math.max(0, THIGH * THIGH - a * a));
+    var pole = [side * 0.12, 0, 1], dot = pole[0] * u[0] + pole[1] * u[1] + pole[2] * u[2];
+    var n = norm(add(pole, u, -dot));
+    return { knee: add(add(h, u, a), n, r), ankle: add(h, u, d) };
+  }
+  function skeleton(q, breath) {
+    var lean = q.lean || 0, bend = q.bend || 0, twist = q.twist || 0;
+    var hip = [q.hip[0], q.hip[1] + breath * 0.35, q.hip[2]];
+    var J = { hip: hip };
+    J.waist = add(hip, rot([0, 20, 0], lean * 0.5, bend * 0.5, twist * 0.3));
+    J.chest = add(J.waist, rot([0, SPINE - 20, 0], lean, bend, twist));
+    J.neck = add(J.chest, rot([0, 7.5 + breath * 0.5, 0], lean, bend, twist));
+    J.head = add(J.neck, rot([0, 13, 0], lean + (q.head || 0), bend * 0.8, twist * 0.5));
+    [-1, 1].forEach(function (s) {
+      var k = s < 0 ? 'R' : 'L', arm = q['arm' + k];
+      var h = add(hip, rot([s * 9.5, -1, 0], 0, bend * 0.1, twist * 0.2));
+      var leg = legIK(h, q['foot' + k], s);
+      var sh = add(J.chest, rot([s * (18 + breath * 0.4), 0, 0], lean, bend, twist));
+      var el = add(sh, rot(dir(arm[0], arm[1], s), lean * 0.4, bend, twist), UPPER);
+      var wd = rot(dir(arm[2], arm[3], s), lean * 0.4, bend, twist);
+      J['hip' + k] = h; J['knee' + k] = leg.knee; J['ankle' + k] = leg.ankle;
+      J['toe' + k] = add(leg.ankle, [s * 2, -2 - Math.min(5, (leg.ankle[1] - ANKLE) * 0.15), 12]);
+      J['sh' + k] = sh; J['el' + k] = el; J['wr' + k] = add(el, wd, FORE); J['hand' + k] = add(el, wd, FORE + 5);
+    });
+    return J;
+  }
+
+  /* ---------- 색 ---------- */
+  var THEME = {
+    light: { body: [58, 104, 214], skin: [236, 170, 128], pants: [44, 58, 104], shoe: [240, 104, 66], fade: [222, 228, 240], shadow: '30,40,70' },
+    dark: { body: [96, 146, 255], skin: [240, 182, 142], pants: [110, 128, 190], shoe: [255, 128, 88], fade: [46, 52, 72], shadow: '0,0,0' }
+  };
+  function rgb(c, to, t) { return 'rgb(' + c.map(function (v, i) { return Math.round(lerp(v, to[i], t)); }).join(',') + ')'; }
+
+  /* ---------- 그리기 ---------- */
+  function capsule(g, a, b, r1, r2) {
+    var dx = b.x - a.x, dy = b.y - a.y, d = Math.sqrt(dx * dx + dy * dy);
+    if (d <= Math.abs(r1 - r2) + 0.01) {
+      var c = r1 > r2 ? a : b, r = Math.max(r1, r2);
+      g.moveTo(c.x + r, c.y); g.arc(c.x, c.y, r, 0, TAU); return;
+    }
+    var ang = Math.atan2(dy, dx), off = Math.acos((r1 - r2) / d);
+    g.moveTo(a.x + r1 * Math.cos(ang + off), a.y + r1 * Math.sin(ang + off));
+    g.arc(a.x, a.y, r1, ang + off, ang - off + TAU);
+    g.arc(b.x, b.y, r2, ang - off, ang + off);
+    g.closePath();
+  }
+  /* 왼쪽 위 광원 기준 원통 음영 */
+  function shade(g, a, b, r, col, th, far) {
+    var dx = b.x - a.x, dy = b.y - a.y, l = Math.sqrt(dx * dx + dy * dy) || 1;
+    var nx = -dy / l, ny = dx / l;
+    if (nx + ny > 0) { nx = -nx; ny = -ny; }
+    var mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    var gr = g.createLinearGradient(mx + nx * r, my + ny * r, mx - nx * r, my - ny * r);
+    var base = far ? 0.48 : 0;
+    var c = col.map(function (v, i) { return lerp(v, th.fade[i], base); });
+    gr.addColorStop(0, rgb(c, [255, 255, 255], 0.38));
+    gr.addColorStop(0.45, rgb(c, c, 0));
+    gr.addColorStop(1, rgb(c, [10, 14, 35], far ? 0.16 : 0.34));
+    return gr;
+  }
+  function limb(g, a, b, r1, rm, r2, t, col, th, far) {
+    var m = { x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) };
+    g.beginPath(); capsule(g, a, m, r1, rm); capsule(g, m, b, rm, r2);
+    g.fillStyle = shade(g, a, b, Math.max(r1, rm), col, th, far); g.fill();
+  }
+  /* 여러 원을 감싸는 매끈한 덩어리 (몸통·골반) */
+  function blob(g, circles) {
+    var pts = [];
+    circles.forEach(function (c) {
+      for (var i = 0; i < 20; i++) pts.push([c[0].x + c[1] * Math.cos(i * TAU / 20), c[0].y + c[1] * Math.sin(i * TAU / 20)]);
+    });
+    pts.sort(function (p, q) { return p[0] - q[0] || p[1] - q[1]; });
+    function half(list) {
+      var h = [];
+      list.forEach(function (p) {
+        while (h.length > 1) {
+          var o = h[h.length - 2], a = h[h.length - 1];
+          if ((a[0] - o[0]) * (p[1] - o[1]) - (a[1] - o[1]) * (p[0] - o[0]) > 0) break;
+          h.pop();
+        }
+        h.push(p);
+      });
+      h.pop(); return h;
+    }
+    var hull = half(pts).concat(half(pts.slice().reverse()));
+    g.beginPath();
+    hull.forEach(function (p, i) { if (i) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); });
+    g.closePath();
+  }
+
+  function render(g, W, H, id, phase, clock, th) {
+    var pose = POSE[id], breath = Math.sin(clock * TAU / 3.2);
+    var J = skeleton(pose.f(phase), breath);
+    var cy = Math.cos(pose.yaw * D), sy = Math.sin(pose.yaw * D);
+    var S = Math.min(W / 150, H / 204), cx = W / 2, ground = H / 2 + 94 * S;
+    function proj(v) {
+      var depth = -v[0] * sy + v[2] * cy;
+      return { x: cx + (v[0] * cy + v[2] * sy) * S, y: ground - (v[1] - depth * 0.08) * S, d: depth };
+    }
+    var P = {};
+    Object.keys(J).forEach(function (k) { P[k] = proj(J[k]); });
+    g.clearRect(0, 0, W, H);
+
+    /* 바닥 그림자: 골반 위치를 따라 이동, 발 간격·높이에 따라 크기 변화 */
+    var f = proj([(J.hip[0] * 2 + J.ankleR[0] + J.ankleL[0]) / 4, 0, (J.hip[2] * 2 + J.ankleR[2] + J.ankleL[2]) / 4]);
+    var rx = (27 + Math.abs(P.ankleR.x - P.ankleL.x) / S * 0.4 + (87 - J.hip[1]) * 0.25) * S;
+    g.save(); g.translate(f.x, f.y + 2 * S); g.scale(1, 0.2);
+    var sg = g.createRadialGradient(0, 0, 0, 0, 0, rx);
+    sg.addColorStop(0, 'rgba(' + th.shadow + ',0.36)'); sg.addColorStop(1, 'rgba(' + th.shadow + ',0)');
+    g.fillStyle = sg; g.beginPath(); g.arc(0, 0, rx, 0, TAU); g.fill(); g.restore();
+
+    var parts = [];
+    function part(depth, fn) { parts.push({ d: depth, fn: fn }); }
+    ['R', 'L'].forEach(function (k) {
+      var far = k === 'L', z = (far ? 0.92 : 1) * S, bias = far ? -3 : 3;
+      var hp = P['hip' + k], kn = P['knee' + k], an = P['ankle' + k], toe = P['toe' + k];
+      var sh = P['sh' + k], el = P['el' + k], wr = P['wr' + k], hand = P['hand' + k];
+      part((hp.d + kn.d) / 2 + bias - 2, function () { limb(g, hp, kn, 8.6 * z, 8.2 * z, 5.4 * z, 0.35, th.pants, th, far); });
+      part((kn.d + an.d) / 2 + bias - 1.5, function () {
+        limb(g, kn, an, 5.4 * z, 6 * z, 3.2 * z, 0.3, th.pants, th, far);
+        limb(g, an, toe, 4.2 * z, 4.4 * z, 3.2 * z, 0.5, th.shoe, th, far);
+      });
+      part((sh.d + el.d) / 2 + bias, function () {
+        limb(g, sh, el, 6.2 * z, 5.4 * z, 3.9 * z, 0.4, th.skin, th, far);
+        var cap = { x: lerp(sh.x, el.x, 0.38), y: lerp(sh.y, el.y, 0.38) };
+        limb(g, sh, cap, 7 * z, 6.3 * z, 5.4 * z, 0.5, th.body, th, far);
+      });
+      part((el.d + wr.d) / 2 + bias + 0.5, function () {
+        limb(g, el, wr, 4.1 * z, 4.6 * z, 2.7 * z, 0.3, th.skin, th, far);
+        limb(g, wr, hand, 3.2 * z, 4 * z, 3 * z, 0.5, th.skin, th, far);
+      });
+    });
+    part(P.waist.d, function () {
+      blob(g, [[P.hipR, 8.6 * S], [P.hipL, 8.6 * S], [P.hip, 11 * S], [P.waist, 9.5 * S]]);
+      g.fillStyle = shade(g, P.hip, P.waist, 18 * S, th.pants, th, false); g.fill();
+      blob(g, [[P.shR, 7 * S], [P.shL, 7 * S], [P.chest, (13 + breath * 0.35) * S], [P.waist, 10 * S]]);
+      g.fillStyle = shade(g, P.waist, P.chest, 22 * S, th.body, th, false); g.fill();
+    });
+    part(P.waist.d + 0.2, function () { limb(g, P.chest, P.neck, 5 * S, 4.6 * S, 4.4 * S, 0.5, th.skin, th, false); });
+    part(P.head.d + 8, function () {
+      var top = { x: P.head.x + (P.head.x - P.neck.x) * 0.22, y: P.head.y + (P.head.y - P.neck.y) * 0.22 };
+      var chin = { x: lerp(P.head.x, P.neck.x, 0.25) + sy * 1.5 * S, y: lerp(P.head.y, P.neck.y, 0.25) };
+      g.beginPath(); capsule(g, top, chin, 10.5 * S, 8.4 * S);
+      g.fillStyle = shade(g, chin, top, 11 * S, th.skin, th, false); g.fill();
+      g.beginPath(); capsule(g, { x: top.x - sy * 2 * S, y: top.y - 2 * S }, { x: top.x + sy * 2.5 * S, y: top.y - 2.5 * S }, 9.6 * S, 8.4 * S);
+      g.fillStyle = shade(g, chin, top, 11 * S, th.pants, th, false); g.fill();
+    });
+    parts.sort(function (a, b) { return a.d - b.d; });
+    parts.forEach(function (x) { x.fn(); });
+  }
+
+  /* ---------- 제어 ---------- */
+  function media(q) { return window.matchMedia ? window.matchMedia(q) : null; }
+  function watch(m, fn, on) {
+    if (!m) return;
+    if (m.addEventListener) m[on ? 'addEventListener' : 'removeEventListener']('change', fn);
+    else m[on ? 'addListener' : 'removeListener'](fn);
+  }
+
+  function createExerciseCanvas(canvas, poseId, opts) {
+    opts = opts || {};
+    var g = canvas.getContext('2d');
+    var id = POSE[poseId] ? poseId : POSES[0];
+    var themeOpt = opts.theme || 'auto', playing = opts.playing !== false;
+    var rate = typeof opts.rate === 'number' ? Math.max(0, opts.rate) : 1;
+    var dark = media('(prefers-color-scheme: dark)'), calm = media('(prefers-reduced-motion: reduce)');
+    var phase = 0, clock = 0, last = 0, raf = 0, dead = false, W = 0, H = 0, dpr = 1, ro = null;
+
+    function still() { return !!opts.reducedMotion || !!(calm && calm.matches); }
+    function draw() {
+      if (dead || !W || !H) return;
+      var t = themeOpt === 'auto' ? (dark && dark.matches ? 'dark' : 'light') : themeOpt;
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      render(g, W, H, id, still() ? 0 : phase, still() ? 0 : clock, THEME[t] || THEME.light);
+    }
+    function frame(now) {
+      raf = 0;
+      if (dead || !playing || still()) return;
+      var dt = last ? Math.max(0, now - last) / 1000 : 0;
+      last = now;
+      clock += dt; phase = (phase + dt * rate / POSE[id].period) % 1;
+      draw();
+      raf = requestAnimationFrame(frame);
+    }
+    function sync() {
+      if (dead) return;
+      if (playing && !still()) {
+        if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
+      } else if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      draw();
+    }
+    function resize() {
+      var w = canvas.clientWidth, h = canvas.clientHeight;
+      if (!w || !h) return;
+      W = w; H = h; dpr = window.devicePixelRatio || 1;
+      var pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+      if (canvas.width !== pw || canvas.height !== ph) {
+        canvas.width = pw; canvas.height = ph;
+        /* CSS 크기가 없는 캔버스는 고정해 무한 확대 방지 */
+        if (canvas.clientWidth !== w || canvas.clientHeight !== h) { canvas.style.width = w + 'px'; canvas.style.height = h + 'px'; }
+      }
+      draw();
+    }
+
+    if (window.ResizeObserver) { ro = new ResizeObserver(resize); ro.observe(canvas); }
+    window.addEventListener('resize', resize);
+    watch(dark, draw, true); watch(calm, sync, true);
+    resize(); sync();
+
+    return {
+      setPose: function (next) { if (!dead && POSE[next]) { id = next; phase = 0; resize(); draw(); } },
+      setPlaying: function (v) { playing = !!v; sync(); },
+      setRate: function (v) { v = Number(v); if (isFinite(v) && v >= 0) rate = v; },
+      destroy: function () {
+        dead = true;
+        if (raf) cancelAnimationFrame(raf);
+        raf = 0;
+        if (ro) ro.disconnect();
+        window.removeEventListener('resize', resize);
+        watch(dark, draw, false); watch(calm, sync, false);
+      }
+    };
+  }
+
+  window.ExerciseAnim = { createExerciseCanvas: createExerciseCanvas, POSES: POSES };
+})();
+
+</script>
 <script>
 (function () {
   'use strict';
@@ -1115,6 +1469,7 @@
 
   /* ================= v3: 동작 그림 ================= */
   function poseThumbHTML(id) {
+    if (V6_POSES[id]) return '<canvas class="pose pose-thumb pose-canvas" width="480" height="320" data-pose="' + id + '" data-rate="0.55" aria-hidden="true"></canvas>';
     return poseAnimSVG(id, 'pose-thumb', '', 1.9);
   }
   function poseAnimSVG(id, cls, name, mul) {
@@ -1126,8 +1481,34 @@
     return '<svg class="pose pose-anim ' + cls + '" viewBox="0 0 240 160" ' + a11y + ' data-frames="' + tpl.getAttribute('data-frames') + '" style="--dur:' + dur.toFixed(2) + 's">' +
       '<g fill="none" stroke-linecap="round" stroke-linejoin="round">' + src.innerHTML + '</g></svg>';
   }
+  var V6_POSES = { march_power: 1, shadow_box: 1, step_touch: 1, squat_reach: 1, stand_ntelbow: 1, back_kick: 1, step_jack: 1, side_sway: 1 };
+  var v6ListCtrls = [], v6TimerCtrl = null;
+  function v6CanvasHTML(cls, id, name) {
+    return '<canvas class="pose ' + cls + ' pose-canvas" width="480" height="320" data-pose="' + id + '" role="img" aria-label="' + name + ' 동작 그림"></canvas>';
+  }
+  function v6DestroyList() {
+    v6ListCtrls.forEach(function (o) { try { o.ctrl.destroy(); } catch (e) {} });
+    v6ListCtrls = [];
+  }
+  function v6MountList(root) {
+    if (!window.ExerciseAnim || !root) return;
+    Array.prototype.forEach.call(root.querySelectorAll('canvas.pose-canvas[data-pose]'), function (cv) {
+      var ctrl = window.ExerciseAnim.createExerciseCanvas(cv, cv.getAttribute('data-pose'), {
+        theme: 'auto',
+        playing: !cv.classList.contains('is-paused'),
+        rate: parseFloat(cv.getAttribute('data-rate')) || 1
+      });
+      v6ListCtrls.push({ canvas: cv, ctrl: ctrl });
+    });
+  }
+  function v6CtrlFor(canvas) {
+    for (var i = 0; i < v6ListCtrls.length; i++) if (v6ListCtrls[i].canvas === canvas) return v6ListCtrls[i].ctrl;
+    if (v6TimerCtrl && v6TimerCtrl.canvas === canvas) return v6TimerCtrl.ctrl;
+    return null;
+  }
   function poseBigHTML(id, name) {
-    return '<div class="pose-stage">' + poseAnimSVG(id, 'pose-big', name, 1) +
+    var big = V6_POSES[id] ? v6CanvasHTML('pose-big', id, name) : poseAnimSVG(id, 'pose-big', name, 1);
+    return '<div class="pose-stage">' + big +
       '<button class="pose-badge" type="button" data-act="toggle-pose" aria-pressed="false" aria-label="동작 그림 움직임 일시정지">❚❚ 일시정지</button></div>';
   }
 
@@ -1165,7 +1546,9 @@
           '</div>' +
         '</div>';
     }).join('');
+    v6DestroyList();
     exListEl.innerHTML = html;
+    v6MountList(exListEl);
     exMetaEl.textContent = doneN + ' / ' + totalSets + '세트';
   }
 
@@ -1395,6 +1778,7 @@
 
   function closeTimer() {
     T.open = false; T.phase = 'closed'; T.paused = false; T.autoPaused = false;
+    if (v6TimerCtrl) v6TimerCtrl.ctrl.setPlaying(false);
     releaseAwake();
     if (T.timerId) { clearInterval(T.timerId); T.timerId = null; }
     timerEl.hidden = true;
@@ -1504,6 +1888,7 @@
     updateSoundBtn();
 
     if (T.phase === 'done') {
+      if (v6TimerCtrl) v6TimerCtrl.ctrl.setPlaying(false);
       timerEl.setAttribute('data-phase', 'done');
       tRun.hidden = true; tDone.hidden = false; tCtl.hidden = true; tDoneCtl.hidden = false;
       var total = ROUTINES[rt].ex.length * LEVELS[lv].sets;
@@ -1544,9 +1929,17 @@
     var poseKey = poseId + '|' + (T.phase === 'work' ? 'w' : 'r');
     if (tPoseKey !== poseKey) {
       tPoseKey = poseKey;
-      tPoseWrap.innerHTML = poseAnimSVG(poseId, 'pose-timer t-pose', poseName, T.phase === 'work' ? 1 : 1.4);
+      if (v6TimerCtrl) { try { v6TimerCtrl.ctrl.destroy(); } catch (e) {} v6TimerCtrl = null; }
+      if (V6_POSES[poseId] && window.ExerciseAnim) {
+        tPoseWrap.innerHTML = v6CanvasHTML('pose-timer t-pose', poseId, poseName);
+        var tPoseCv = tPoseWrap.firstElementChild;
+        v6TimerCtrl = { canvas: tPoseCv, ctrl: window.ExerciseAnim.createExerciseCanvas(tPoseCv, poseId, { theme: 'auto', playing: !T.paused, rate: T.phase === 'work' ? 1 : 1.4 }) };
+      } else {
+        tPoseWrap.innerHTML = poseAnimSVG(poseId, 'pose-timer t-pose', poseName, T.phase === 'work' ? 1 : 1.4);
+      }
     }
-    var tPoseSvg = tPoseWrap.firstElementChild;
+    if (v6TimerCtrl) v6TimerCtrl.ctrl.setPlaying(!T.paused);
+    var tPoseSvg = tPoseWrap.querySelector('.pose-anim');
     if (tPoseSvg) tPoseSvg.classList.toggle('is-paused', !!T.paused);
 
     var remMs = T.paused ? T.remain : Math.max(0, T.endAt - Date.now());
@@ -1612,8 +2005,16 @@
     }
     else if (act === 'toggle-pose') {
       var stage = el.parentNode;
+      var cvEl = stage && stage.querySelector ? stage.querySelector('canvas.pose-canvas') : null;
       var svgEl = stage && stage.querySelector ? stage.querySelector('.pose-anim') : null;
-      if (svgEl) {
+      if (cvEl) {
+        var cvPaused = cvEl.classList.toggle('is-paused');
+        var cvCtrl = v6CtrlFor(cvEl);
+        if (cvCtrl) cvCtrl.setPlaying(!cvPaused);
+        el.textContent = cvPaused ? '▶ 움직임 재생' : '❚❚ 일시정지';
+        el.setAttribute('aria-pressed', cvPaused ? 'true' : 'false');
+        el.setAttribute('aria-label', cvPaused ? '동작 그림 움직임 다시 재생' : '동작 그림 움직임 일시정지');
+      } else if (svgEl) {
         var pausedNow = svgEl.classList.toggle('is-paused');
         el.textContent = pausedNow ? '▶ 움직임 재생' : '❚❚ 일시정지';
         el.setAttribute('aria-pressed', pausedNow ? 'true' : 'false');
